@@ -1,6 +1,19 @@
 from functools import lru_cache
-from typing import List, Literal, Optional
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import json
+from typing import Annotated, Any, List, Literal, Optional
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _normalize_postgres_url(url: Optional[str]) -> Optional[str]:
+    if not url:
+        return url
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg2://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + cleaned[len("postgresql://") :]
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -10,7 +23,7 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     LOG_LEVEL: str = "INFO"
     API_V1_STR: str = "/api/v1"
-    CORS_ORIGINS: List[str] = [
+    CORS_ORIGINS: Annotated[List[str], NoDecode] = [
         "http://localhost:8000",
         "http://127.0.0.1:8000",
         "http://localhost:3000",
@@ -49,12 +62,32 @@ class Settings(BaseSettings):
     # Historical Warehouse & Reverse-ETL (Local DuckDB/Parquet or Snowflake)
     WAREHOUSE_MODE: Literal["local_parquet", "snowflake"] = "local_parquet"
     LOCAL_WAREHOUSE_DIR: str = "./data/warehouse"
+    DUCKDB_MEMORY_LIMIT: str = "2GB"
     SNOWFLAKE_ACCOUNT: Optional[str] = None
     SNOWFLAKE_USER: Optional[str] = None
     SNOWFLAKE_PASSWORD: Optional[str] = None
     SNOWFLAKE_WAREHOUSE: str = "cdp_batch_wh"
     SNOWFLAKE_DATABASE: Optional[str] = None
     SNOWFLAKE_SCHEMA: str = "PUBLIC"
+
+    @field_validator("DATABASE_URL", "DIRECT_DATABASE_URL", "TEST_DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_database_urls(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return _normalize_postgres_url(value)
+        return value
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                return json.loads(raw)
+            return [item.strip() for item in raw.split(",") if item.strip()]
+        return value
 
     model_config = SettingsConfigDict(
         env_file=".env",

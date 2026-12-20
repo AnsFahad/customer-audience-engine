@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: pulsestack-cdp-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && python -m scripts.seed_cloud_demo && uvicorn src.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.4
+      - key: APP_ENV
+        value: production
+      - key: USE_PGBOUNCER
+        value: "True"
+      - key: REDIS_ENABLED
+        value: "True"
+      - key: KAFKA_ENABLED
+        value: "False"
+      - key: PINOT_ENABLED
+        value: "False"
+      - key: WAREHOUSE_MODE
+        value: local_parquet
+      - key: DUCKDB_MEMORY_LIMIT
+        value: 256MB
+      - key: REQUIRE_AUTH
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

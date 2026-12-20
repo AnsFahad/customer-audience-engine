@@ -187,7 +187,8 @@ class LocalParquetWarehouseClient(WarehouseClient):
         glob_pattern = str((self.events_dir / "dt=*" / "*.parquet").as_posix())
         conn = duckdb.connect(database=":memory:")
         try:
-            conn.execute("PRAGMA memory_limit='2GB';")
+            mem_limit = get_settings().DUCKDB_MEMORY_LIMIT or "2GB"
+            conn.execute(f"PRAGMA memory_limit='{mem_limit}';")
             sql = f"""
             WITH events_src AS (
                 SELECT

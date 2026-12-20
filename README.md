@@ -410,6 +410,10 @@ Background stream & partition workers:
    .\.venv\Scripts\python -m src.warehouse.etl_pipeline
    ```
 
+### 3. Free Cloud Deploy (`$0/month` on Vercel + Render + Neon + Upstash)
+
+Deploy the Next.js console on Vercel, FastAPI + DuckDB Parquet on Render Free ([`render.yaml`](render.yaml)), PostgreSQL 16 on Neon, and Redis on Upstash with zero credit card spend via [`docs/deploy-free-cloud.md`](docs/deploy-free-cloud.md).
+
 ---
 
 ## Using it
@@ -518,4 +522,5 @@ docs/                         Architecture, API specs, database design, benchmar
 | [docs/database-design.md](docs/database-design.md) | Relational ER schema, indexes & historical V1 indexing baseline |
 | [docs/interview-notes.md](docs/interview-notes.md) | Architectural trade-offs, SQL optimizations & dialect portability defenses |
 | [docs/resume-evidence.md](docs/resume-evidence.md) | Verified feature & historical V1 baseline audit |
+| [docs/deploy-free-cloud.md](docs/deploy-free-cloud.md) | `$0/month` cloud deployment walkthrough (Vercel + Render Blueprint + Neon + Upstash) |
 | [frontend/README.md](frontend/README.md) | Next.js 16 App Router console routes, `/api/v1/*` proxy & Vercel deploy guide |
