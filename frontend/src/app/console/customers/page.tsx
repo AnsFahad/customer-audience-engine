@@ -540,7 +540,7 @@ export default function ConsoleCustomersPage() {
                         variant="ghost"
                         size="xs"
                         onClick={() => void openCustomerTimeline(c)}
-                        className="gap-1 text-xs text-cyan-600 dark:text-cyan-400"
+                        className="gap-1 text-xs text-zinc-700 dark:text-zinc-300"
                       >
                         <Activity className="size-3.5" />
                         <span>Events</span>
@@ -644,7 +644,7 @@ export default function ConsoleCustomersPage() {
               size="sm"
               disabled={ingestingEvent}
               onClick={() => void handleIngestCustomerEvent()}
-              className="gap-1.5 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200 border border-cyan-500/30 hover:bg-cyan-500/25"
+              className="gap-1.5 border border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
               variant="outline"
             >
               <Send className="size-3.5" />

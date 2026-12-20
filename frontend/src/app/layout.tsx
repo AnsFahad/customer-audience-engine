@@ -31,7 +31,7 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground selection:bg-cyan-500/25">
+      <body className="min-h-full bg-background text-foreground selection:bg-zinc-500/25">
         <ConsoleModeProvider>
           <TooltipProvider>
             {children}

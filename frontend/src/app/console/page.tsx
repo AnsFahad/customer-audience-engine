@@ -24,6 +24,11 @@ import type {
   SegmentPreviewResult,
 } from "@/lib/types";
 import { useConsoleMode } from "@/components/console-context";
+import {
+  AnimatedNumber,
+  LiveAreaChart,
+  type TelemetryPoint,
+} from "@/components/live-telemetry";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -83,6 +88,7 @@ export default function ConsoleAudiencePage() {
 
   const [preview, setPreview] = useState<SegmentPreviewResult | null>(null);
   const [loadingPreview, setLoadingPreview] = useState<boolean>(true);
+  const [evalHistory, setEvalHistory] = useState<TelemetryPoint[]>([]);
 
   const [campaignName, setCampaignName] = useState<string>(
     "Bengaluru Electronics Remarketing"
@@ -118,6 +124,20 @@ export default function ConsoleAudiencePage() {
     try {
       const res = await api.previewSegment(buildPayload(), bypassCache);
       setPreview(res);
+      const qMs = Number.parseFloat(String(res.queryTimeMs ?? "0")) || 0;
+      const ts = new Date().toLocaleTimeString("en-US", {
+        hour12: false,
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setEvalHistory((prev) => [
+        ...prev.slice(-11),
+        {
+          label: ts,
+          value: qMs,
+          meta: `${res.cacheStatus ?? "LIVE"} · ${formatNumber(res.data.matching_count)} match`,
+        },
+      ]);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.detail : "Segment preview failed");
     } finally {
@@ -130,7 +150,23 @@ export default function ConsoleAudiencePage() {
     const initialLoad = async () => {
       try {
         const res = await api.previewSegment(buildPayload(), bypassCache);
-        if (active) setPreview(res);
+        if (active) {
+          setPreview(res);
+          const qMs = Number.parseFloat(String(res.queryTimeMs ?? "0")) || 0;
+          const ts = new Date().toLocaleTimeString("en-US", {
+            hour12: false,
+            minute: "2-digit",
+            second: "2-digit",
+          });
+          setEvalHistory((prev) => [
+            ...prev.slice(-11),
+            {
+              label: ts,
+              value: qMs,
+              meta: `${res.cacheStatus ?? "LIVE"} · ${formatNumber(res.data.matching_count)} match`,
+            },
+          ]);
+        }
       } catch (err) {
         if (active) {
           toast.error(err instanceof ApiError ? err.detail : "Segment preview failed");
@@ -239,10 +275,10 @@ export default function ConsoleAudiencePage() {
 
   const cacheBadgeClass =
     preview?.cacheStatus === "HIT"
-      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+      ? "border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-300/80"
       : preview?.cacheStatus === "BYPASS"
-        ? "border-cyan-500/30 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300"
-        : "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300";
+        ? "border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-200"
+        : "border-amber-500/25 bg-amber-500/[0.08] text-amber-700 dark:border-amber-500/20 dark:text-amber-300/80";
 
   return (
     <div className="space-y-6">
@@ -291,7 +327,7 @@ export default function ConsoleAudiencePage() {
               <Skeleton className="h-8 w-28" />
             ) : (
               <div className="text-3xl font-semibold tracking-tight tabular-nums">
-                {formatNumber(preview?.data.matching_count)}
+                <AnimatedNumber value={preview?.data.matching_count} />
               </div>
             )}
             <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Consent-verified customers</p>
@@ -311,7 +347,10 @@ export default function ConsoleAudiencePage() {
             ) : (
               <div className="flex items-baseline gap-1.5">
                 <span className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
-                  {preview?.queryTimeMs ?? "—"}
+                  <AnimatedNumber
+                    value={preview?.queryTimeMs ? Number.parseFloat(String(preview.queryTimeMs)) : null}
+                    decimals={2}
+                  />
                 </span>
                 <span className="font-mono text-sm text-zinc-500">ms</span>
               </div>
@@ -362,10 +401,10 @@ export default function ConsoleAudiencePage() {
                     className={cn(
                       "font-mono text-xs uppercase",
                       campaign.status === "active"
-                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        ? "border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-300/80"
                         : campaign.status === "failed"
-                          ? "border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                          : "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          ? "border-rose-500/25 bg-rose-500/[0.08] text-rose-700 dark:border-rose-500/20 dark:text-rose-300/80"
+                          : "border-amber-500/25 bg-amber-500/[0.08] text-amber-700 dark:border-amber-500/20 dark:text-amber-300/80"
                     )}
                   >
                     {campaign.status}
@@ -383,7 +422,7 @@ export default function ConsoleAudiencePage() {
                       setAudienceCursorHistory([]);
                       void loadAudienceSlice(campaign.id, null, []);
                     }}
-                    className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+                    className="font-medium text-zinc-900 dark:text-zinc-200 hover:underline"
                   >
                     Inspect -&gt;
                   </button>
@@ -393,7 +432,7 @@ export default function ConsoleAudiencePage() {
               <div>
                 <Link
                   href="/console/campaigns"
-                  className="text-sm font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+                  className="text-sm font-medium text-zinc-900 dark:text-zinc-200 hover:underline"
                 >
                   View all campaigns -&gt;
                 </Link>
@@ -411,7 +450,7 @@ export default function ConsoleAudiencePage() {
         <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none lg:col-span-4">
           <CardHeader className="border-b border-zinc-200 dark:border-white/10 pb-4">
             <CardTitle className="flex items-center gap-2 text-base font-medium tracking-tight">
-              <Filter className="size-4 text-cyan-600 dark:text-cyan-400" />
+              <Filter className="size-4 text-zinc-600 dark:text-zinc-400" />
               <span>Targeting Criteria</span>
             </CardTitle>
             <CardDescription className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -543,7 +582,7 @@ export default function ConsoleAudiencePage() {
                 </span>
                 <Badge
                   variant="outline"
-                  className="border-cyan-500/30 bg-cyan-500/10 font-mono text-[10px] text-cyan-700 dark:text-cyan-300"
+                  className="border-zinc-300 bg-zinc-100 font-mono text-[10px] text-zinc-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-300"
                 >
                   Async Job
                 </Badge>
@@ -558,7 +597,7 @@ export default function ConsoleAudiencePage() {
               <Button
                 onClick={() => void handleLaunchAsyncCampaign()}
                 disabled={launching}
-                className="w-full gap-2 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25"
+                className="w-full gap-2 border border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
                 variant="outline"
               >
                 {launching ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
@@ -588,6 +627,17 @@ export default function ConsoleAudiencePage() {
             </Badge>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
+            {evalHistory.length > 0 && (
+              <div className="border-b border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-950/40 px-5 py-3">
+                <div className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  <span>Live Query Latency Trend (MISS vs HIT)</span>
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    {evalHistory.length} evaluations
+                  </span>
+                </div>
+                <LiveAreaChart data={evalHistory} height={68} unit="ms" accent="teal" />
+              </div>
+            )}
             <Table>
               <TableHeader>
                 <TableRow className="border-zinc-200 dark:border-white/10 hover:bg-transparent">

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
   ArrowRight,
@@ -29,6 +30,13 @@ import type {
 } from "@/lib/types";
 import { BrandMark } from "@/components/console-shell";
 import { BookDemoDialog } from "@/components/book-demo-dialog";
+import {
+  AnimatedNumber,
+  LiveAreaChart,
+  LiveBarTrack,
+  LivePulseDot,
+  type TelemetryPoint,
+} from "@/components/live-telemetry";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,9 +75,11 @@ const INTEGRATIONS = [
 ];
 
 export default function CommercialLandingPage() {
+  const reduceMotion = useReducedMotion();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [warehouse, setWarehouse] = useState<WarehouseStatusResponse | null>(null);
   const [funnel, setFunnel] = useState<RealtimeFunnelResponse | null>(null);
+  const [probeSeries, setProbeSeries] = useState<TelemetryPoint[]>([]);
 
   // Interactive Homepage Product Preview
   const [tourTab, setTourTab] = useState<TourTab>("audience");
@@ -93,11 +103,36 @@ export default function CommercialLandingPage() {
 
   useEffect(() => {
     let active = true;
+    const formatTimeLabel = () =>
+      new Date().toLocaleTimeString("en-US", {
+        hour12: false,
+        minute: "2-digit",
+        second: "2-digit",
+      });
+
+    const probeHealth = async () => {
+      const t0 = performance.now();
+      const h = await api.getHealth().catch(() => null);
+      if (!active) return null;
+      const rttMs = Math.max(1, Math.round(performance.now() - t0));
+      if (h) {
+        setHealth(h);
+        setProbeSeries((prev) => [
+          ...prev.slice(-11),
+          {
+            label: formatTimeLabel(),
+            value: rttMs,
+            meta: h.subsystems?.redis?.status === "connected" ? "PG + Redis" : "PG",
+          },
+        ]);
+      }
+      return h;
+    };
+
     const bootstrap = async () => {
       try {
-        const h = await api.getHealth().catch(() => null);
+        const h = await probeHealth();
         if (!active) return;
-        if (h) setHealth(h);
 
         const pinotActive = h?.subsystems?.pinot?.status === "connected";
         const [w, f, seg] = await Promise.allSettled([
@@ -123,8 +158,12 @@ export default function CommercialLandingPage() {
       }
     };
     void bootstrap();
+    const timer = window.setInterval(() => {
+      void probeHealth();
+    }, 6000);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -172,7 +211,7 @@ export default function CommercialLandingPage() {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/60"
+            className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400/50"
           >
             <BrandMark />
             <span className="text-base font-semibold tracking-tight">PulseStack CDP</span>
@@ -217,7 +256,7 @@ export default function CommercialLandingPage() {
               nativeButton={false}
               render={<Link href="/signup" />}
               variant="outline"
-              className="hidden sm:inline-flex border-cyan-500/40 bg-cyan-500/10 text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300"
+              className="hidden sm:inline-flex border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
             >
               Start Free
             </Button>
@@ -240,18 +279,13 @@ export default function CommercialLandingPage() {
             <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
               <div className="space-y-6 lg:col-span-7">
                 <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/70 px-3 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  <span
-                    className={cn(
-                      "size-2 rounded-full",
-                      dbOnline ? "bg-emerald-500" : "bg-amber-500"
-                    )}
-                  />
+                  <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
                   <span>Composable CDP · Event-Based Pricing</span>
                 </div>
 
                 <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl leading-[1.06]">
                   Turn live behavior into{" "}
-                  <span className="text-cyan-600 dark:text-cyan-400">converting audiences</span>.
+                  <span className="text-teal-700 dark:text-teal-200/80">converting audiences</span>.
                 </h1>
 
                 <p className="max-w-xl text-base text-zinc-600 dark:text-zinc-400 sm:text-lg leading-relaxed">
@@ -275,20 +309,20 @@ export default function CommercialLandingPage() {
                     render={<Link href="/console" />}
                     className="gap-2 border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-white/15 dark:bg-zinc-900/60 dark:text-zinc-100 dark:hover:bg-zinc-800"
                   >
-                    <Play className="size-4 text-cyan-600 dark:text-cyan-400" />
+                    <Play className="size-4 text-teal-700 dark:text-zinc-300" />
                     <span>Open Sandbox</span>
                   </Button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-zinc-600 dark:text-zinc-400">
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-500" /> Instant sandbox
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400/80" /> Instant sandbox
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-500" /> Atomic GDPR opt-out
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400/80" /> Atomic GDPR opt-out
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-500" /> Snowflake or Docker
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400/80" /> Snowflake or Docker
                   </span>
                 </div>
               </div>
@@ -303,53 +337,74 @@ export default function CommercialLandingPage() {
                       </CardTitle>
                       <Badge
                         variant="outline"
-                        className="border-emerald-500/30 bg-emerald-500/10 text-[11px] font-mono text-emerald-600 dark:text-emerald-300"
+                        className="gap-1.5 border-emerald-500/25 bg-emerald-500/[0.08] text-[11px] font-mono text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-300/80"
                       >
-                        {dbOnline ? "ONLINE" : "READY"}
+                        <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
+                        <span>{dbOnline ? "ONLINE" : "READY"}</span>
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent className="grid grid-cols-2 gap-4 pt-5">
-                    <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                      <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                        Archived Events
+                  <CardContent className="space-y-4 pt-5">
+                    <div className="grid grid-cols-2 gap-3.5">
+                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
+                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          Archived Events
+                        </div>
+                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
+                          <AnimatedNumber value={warehouse?.total_archived_rows ?? 11000000} />
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-500">ZSTD Parquet</div>
                       </div>
-                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-                        {warehouse ? formatNumber(warehouse.total_archived_rows) : "11,000,000"}
+
+                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
+                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          Scored Profiles
+                        </div>
+                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                          <AnimatedNumber value={warehouse?.last_customers_scored ?? 100000} />
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-500">Buy &amp; churn ML</div>
                       </div>
-                      <div className="mt-0.5 text-[11px] text-zinc-500">ZSTD Parquet</div>
+
+                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
+                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          Storage Efficiency
+                        </div>
+                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300/80">
+                          <AnimatedNumber
+                            value={warehouse?.compression_multiplier ?? 14.74}
+                            decimals={2}
+                            suffix="x"
+                          />
+                        </div>
+                        <div className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
+                          {warehouse ? formatBytes(warehouse.parquet_bytes) : "168.39 MiB"}
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
+                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          Indexed Speedup
+                        </div>
+                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                          <AnimatedNumber value={41.81} decimals={2} suffix="x" />
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-zinc-500">3.67 ms p50 SQL</div>
+                      </div>
                     </div>
 
                     <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                      <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                        Scored Profiles
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                        <span>Live API Health Probe</span>
+                        <span className="font-mono text-[10px] text-zinc-400">6s pulse</span>
                       </div>
-                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-cyan-600 dark:text-cyan-400">
-                        {warehouse ? formatNumber(warehouse.last_customers_scored) : "100,000"}
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-zinc-500">Buy &amp; churn ML</div>
-                    </div>
-
-                    <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                      <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                        Storage Efficiency
-                      </div>
-                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {warehouse ? `${warehouse.compression_multiplier}x` : "14.74x"}
-                      </div>
-                      <div className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
-                        {warehouse ? formatBytes(warehouse.parquet_bytes) : "168.39 MiB"}
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                      <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                        Indexed Speedup
-                      </div>
-                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-violet-600 dark:text-violet-400">
-                        41.81x
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-zinc-500">3.67 ms p50 SQL</div>
+                      <LiveAreaChart
+                        data={probeSeries}
+                        height={80}
+                        unit="ms"
+                        accent="teal"
+                        emptyText="Measuring live cluster RTT..."
+                      />
                     </div>
                   </CardContent>
                 </Card>
@@ -426,7 +481,7 @@ export default function CommercialLandingPage() {
                       className={cn(
                         "w-full rounded-xl border p-4 text-left transition-colors",
                         active
-                          ? "border-cyan-500/40 bg-white dark:bg-zinc-900 shadow-xs dark:shadow-none"
+                          ? "border-zinc-400 bg-white shadow-xs dark:border-white/25 dark:bg-zinc-900 dark:shadow-none"
                           : "border-zinc-200 dark:border-white/10 bg-zinc-100/60 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-900/50"
                       )}
                     >
@@ -434,7 +489,7 @@ export default function CommercialLandingPage() {
                         <Icon
                           className={cn(
                             "size-4",
-                            active ? "text-cyan-600 dark:text-cyan-400" : "text-zinc-500"
+                            active ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-500"
                           )}
                         />
                         <span className="text-sm font-semibold">{tab.title}</span>
@@ -448,8 +503,16 @@ export default function CommercialLandingPage() {
               {/* Live Preview Stage */}
               <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 shadow-sm dark:shadow-none lg:col-span-8">
                 <CardContent className="p-6">
+                  <AnimatePresence mode="wait">
                   {tourTab === "audience" && (
-                    <div className="space-y-6">
+                    <motion.div
+                      key="audience"
+                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="space-y-6"
+                    >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <h3 className="text-lg font-semibold tracking-tight">
@@ -478,8 +541,8 @@ export default function CommercialLandingPage() {
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
                           <div className="text-xs text-zinc-500">Matched Profiles</div>
-                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-cyan-600 dark:text-cyan-400">
-                            {livePreview ? formatNumber(livePreview.data.matching_count) : "6,295"}
+                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                            <AnimatedNumber value={livePreview ? livePreview.data.matching_count : 6295} />
                           </div>
                         </div>
                         <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
@@ -490,7 +553,7 @@ export default function CommercialLandingPage() {
                         </div>
                         <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
                           <div className="text-xs text-zinc-500">Cache Header</div>
-                          <div className="mt-1 font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
+                          <div className="mt-1 font-mono text-2xl font-semibold text-emerald-700 dark:text-emerald-300/80">
                             {livePreview?.cacheStatus ?? "HIT"}
                           </div>
                         </div>
@@ -510,11 +573,18 @@ export default function CommercialLandingPage() {
                           <ArrowRight className="size-3.5" />
                         </Button>
                       </div>
-                    </div>
+                    </motion.div>
                   )}
 
                   {tourTab === "streaming" && (
-                    <div className="space-y-6">
+                    <motion.div
+                      key="streaming"
+                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="space-y-6"
+                    >
                       <div className="flex items-center justify-between">
                         <div>
                           <h3 className="text-lg font-semibold tracking-tight">
@@ -530,26 +600,39 @@ export default function CommercialLandingPage() {
                       </div>
 
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
+                        <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-2">
                           <div className="text-xs text-zinc-500">Product Views</div>
-                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-cyan-600 dark:text-cyan-400">
-                            {formatNumber(funnel?.counts?.VIEW_PRODUCT ?? 1090)}
+                          <div className="font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                            <AnimatedNumber value={funnel?.counts?.VIEW_PRODUCT ?? 1090} />
                           </div>
+                          <LiveBarTrack ratio={1} barClassName="bg-slate-600 dark:bg-slate-400/70" heightClass="h-1.5" />
                         </div>
-                        <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
+                        <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-2">
                           <div className="text-xs text-zinc-500">Cart Additions</div>
-                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-violet-600 dark:text-violet-400">
-                            {formatNumber(funnel?.counts?.ADD_TO_CART ?? 512)}
+                          <div className="font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                            <AnimatedNumber value={funnel?.counts?.ADD_TO_CART ?? 512} />
                           </div>
+                          <LiveBarTrack
+                            ratio={(funnel?.counts?.ADD_TO_CART ?? 512) / Math.max(1, funnel?.counts?.VIEW_PRODUCT ?? 1090)}
+                            barClassName="bg-teal-600 dark:bg-teal-400/65"
+                            heightClass="h-1.5"
+                            delay={0.05}
+                          />
                           <div className="text-[11px] text-zinc-500">
                             {formatPercent(funnel?.conversion_rates?.view_to_cart ?? 0.47)} rate
                           </div>
                         </div>
-                        <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
+                        <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4 space-y-2">
                           <div className="text-xs text-zinc-500">Purchases</div>
-                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                            {formatNumber(funnel?.counts?.PURCHASE ?? 250)}
+                          <div className="font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300/80">
+                            <AnimatedNumber value={funnel?.counts?.PURCHASE ?? 250} />
                           </div>
+                          <LiveBarTrack
+                            ratio={(funnel?.counts?.PURCHASE ?? 250) / Math.max(1, funnel?.counts?.VIEW_PRODUCT ?? 1090)}
+                            barClassName="bg-emerald-600 dark:bg-emerald-400/65"
+                            heightClass="h-1.5"
+                            delay={0.1}
+                          />
                           <div className="text-[11px] text-zinc-500">
                             {formatPercent(funnel?.conversion_rates?.view_to_purchase ?? 0.229)} overall
                           </div>
@@ -567,11 +650,18 @@ export default function CommercialLandingPage() {
                           <ArrowRight className="size-3.5" />
                         </Button>
                       </div>
-                    </div>
+                    </motion.div>
                   )}
 
                   {tourTab === "warehouse" && (
-                    <div className="space-y-5">
+                    <motion.div
+                      key="warehouse"
+                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="space-y-5"
+                    >
                       <div>
                         <h3 className="text-lg font-semibold tracking-tight">
                           ZSTD Parquet &amp; Snowflake Reverse-ETL
@@ -584,19 +674,19 @@ export default function CommercialLandingPage() {
                         <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
                           <div className="text-xs text-zinc-500">Warehouse Volume</div>
                           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-                            {formatNumber(warehouse?.total_archived_rows ?? 11000000)}
+                            <AnimatedNumber value={warehouse?.total_archived_rows ?? 11000000} />
                           </div>
                         </div>
                         <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
                           <div className="text-xs text-zinc-500">ZSTD Compression</div>
-                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                            {warehouse?.compression_multiplier ?? 14.74}x
+                          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300/80">
+                            <AnimatedNumber value={warehouse?.compression_multiplier ?? 14.74} decimals={2} suffix="x" />
                           </div>
                         </div>
                         <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950 p-4">
                           <div className="text-xs text-zinc-500">Daily Partitions</div>
                           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-                            {formatNumber(warehouse?.partition_count ?? 487)}
+                            <AnimatedNumber value={warehouse?.partition_count ?? 487} />
                           </div>
                         </div>
                       </div>
@@ -611,11 +701,18 @@ export default function CommercialLandingPage() {
                           <ArrowRight className="size-3.5" />
                         </Button>
                       </div>
-                    </div>
+                    </motion.div>
                   )}
 
                   {tourTab === "governance" && (
-                    <div className="space-y-5">
+                    <motion.div
+                      key="governance"
+                      initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="space-y-5"
+                    >
                       <div>
                         <h3 className="text-lg font-semibold tracking-tight">
                           Atomic Opt-Out &amp; Transactional Outbox
@@ -628,7 +725,7 @@ export default function CommercialLandingPage() {
                         <div>1. PATCH /api/v1/customers/:id -&gt; consent_email = false</div>
                         <div>2. UPDATE campaign_audience SET status = &apos;suppressed&apos; WHERE qualified</div>
                         <div>3. INSERT INTO outbox_events (topic = &apos;cdp.customers.updates&apos;)</div>
-                        <div className="text-emerald-600 dark:text-emerald-400">
+                        <div className="text-emerald-700 dark:text-emerald-300/80">
                           4. COMMIT -&gt; Zero dual-write drift across Postgres &amp; Pinot
                         </div>
                       </div>
@@ -643,8 +740,9 @@ export default function CommercialLandingPage() {
                           <ArrowRight className="size-3.5" />
                         </Button>
                       </div>
-                    </div>
+                    </motion.div>
                   )}
+                  </AnimatePresence>
                 </CardContent>
               </Card>
             </div>
@@ -655,7 +753,7 @@ export default function CommercialLandingPage() {
         <section id="roi" className="border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/20 py-20">
           <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-10">
             <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-cyan-600 dark:text-cyan-400 mb-2">
+              <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
                 <Calculator className="size-3.5" />
                 <span>TCO Estimator</span>
               </div>
@@ -675,7 +773,7 @@ export default function CommercialLandingPage() {
                       <label htmlFor="roi-events" className="font-medium">
                         Monthly Events
                       </label>
-                      <span className="font-mono font-semibold tabular-nums text-cyan-600 dark:text-cyan-400">
+                      <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                         {monthlyEventsM}M / mo
                       </span>
                     </div>
@@ -687,7 +785,7 @@ export default function CommercialLandingPage() {
                       step={10}
                       value={monthlyEventsM}
                       onChange={(e) => setMonthlyEventsM(Number(e.target.value))}
-                      className="w-full accent-cyan-500 cursor-pointer"
+                      className="w-full accent-zinc-900 dark:accent-zinc-300 cursor-pointer"
                     />
                   </div>
 
@@ -696,7 +794,7 @@ export default function CommercialLandingPage() {
                       <label htmlFor="roi-profiles" className="font-medium">
                         Tracked Customer Profiles
                       </label>
-                      <span className="font-mono font-semibold tabular-nums text-violet-600 dark:text-violet-400">
+                      <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                         {formatNumber(profilesK * 1000)}
                       </span>
                     </div>
@@ -708,7 +806,7 @@ export default function CommercialLandingPage() {
                       step={50}
                       value={profilesK}
                       onChange={(e) => setProfilesK(Number(e.target.value))}
-                      className="w-full accent-violet-500 cursor-pointer"
+                      className="w-full accent-zinc-900 dark:accent-zinc-300 cursor-pointer"
                     />
                   </div>
 
@@ -732,7 +830,7 @@ export default function CommercialLandingPage() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-300/80">
                       ${formatNumber(monthlySavings)}
                     </div>
                     <p className="mt-1 text-xs text-zinc-500">
@@ -748,7 +846,7 @@ export default function CommercialLandingPage() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-cyan-600 dark:text-cyan-400">
+                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-zinc-900 dark:text-zinc-100">
                       {formatNumber(hybridParquetGb)} GiB
                     </div>
                     <p className="mt-1 text-xs text-zinc-500">
@@ -793,7 +891,7 @@ export default function CommercialLandingPage() {
                     <th className="p-4">Capability</th>
                     <th className="p-4">Legacy CDP</th>
                     <th className="p-4">Postgres Only</th>
-                    <th className="p-4 text-cyan-600 dark:text-cyan-400">PulseStack</th>
+                    <th className="p-4 text-zinc-950 dark:text-zinc-100">PulseStack</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-white/10">
@@ -864,7 +962,7 @@ export default function CommercialLandingPage() {
                     className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 shadow-none"
                   >
                     <CardHeader>
-                      <Icon className="size-5 text-cyan-600 dark:text-cyan-400 mb-1" />
+                      <Icon className="size-5 text-zinc-700 dark:text-zinc-300 mb-1" />
                       <CardTitle className="text-base tracking-tight">{persona.title}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
@@ -953,11 +1051,11 @@ export default function CommercialLandingPage() {
                 </CardContent>
               </Card>
 
-              <Card className="border-cyan-500/50 bg-white dark:bg-zinc-900/80 shadow-md dark:shadow-none">
+              <Card className="border-zinc-300 bg-white shadow-md dark:border-white/25 dark:bg-zinc-900/80 dark:shadow-none">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-lg">Growth Cloud</CardTitle>
-                    <Badge className="bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                    <Badge className="border border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200">
                       Most Popular
                     </Badge>
                   </div>
@@ -970,13 +1068,13 @@ export default function CommercialLandingPage() {
                 <CardContent className="space-y-4">
                   <ul className="space-y-2 text-sm text-zinc-700 dark:text-zinc-200">
                     <li className="flex gap-2">
-                      <Check className="size-4 text-cyan-500 shrink-0" /> 100M monthly events included
+                      <Check className="size-4 text-emerald-600 dark:text-emerald-400/80 shrink-0" /> 100M monthly events included
                     </li>
                     <li className="flex gap-2">
-                      <Check className="size-4 text-cyan-500 shrink-0" /> Hourly Reverse-ETL ML scoring
+                      <Check className="size-4 text-emerald-600 dark:text-emerald-400/80 shrink-0" /> Hourly Reverse-ETL ML scoring
                     </li>
                     <li className="flex gap-2">
-                      <Check className="size-4 text-cyan-500 shrink-0" /> GDPR opt-out cascade &amp; DLQ alerts
+                      <Check className="size-4 text-emerald-600 dark:text-emerald-400/80 shrink-0" /> GDPR opt-out cascade &amp; DLQ alerts
                     </li>
                   </ul>
                   <Button
@@ -999,13 +1097,13 @@ export default function CommercialLandingPage() {
                 <CardContent className="space-y-4">
                   <ul className="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
                     <li className="flex gap-2">
-                      <Check className="size-4 text-violet-500 shrink-0" /> 4B+ event horizon on S3 / Snowflake
+                      <Check className="size-4 text-zinc-500 dark:text-zinc-400 shrink-0" /> 4B+ event horizon on S3 / Snowflake
                     </li>
                     <li className="flex gap-2">
-                      <Check className="size-4 text-violet-500 shrink-0" /> VPC peering, SAML SSO &amp; RBAC
+                      <Check className="size-4 text-zinc-500 dark:text-zinc-400 shrink-0" /> VPC peering, SAML SSO &amp; RBAC
                     </li>
                     <li className="flex gap-2">
-                      <Check className="size-4 text-violet-500 shrink-0" /> 99.99% ingestion &amp; outbox SLA
+                      <Check className="size-4 text-zinc-500 dark:text-zinc-400 shrink-0" /> 99.99% ingestion &amp; outbox SLA
                     </li>
                   </ul>
                   <Button
@@ -1063,7 +1161,7 @@ export default function CommercialLandingPage() {
 
             {/* Final CTA Banner */}
             <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-950 text-zinc-50 dark:bg-zinc-900 p-8 md:p-10 text-center space-y-5">
-              <Sparkles className="size-6 text-cyan-400 mx-auto" />
+              <Sparkles className="size-6 text-zinc-300 mx-auto" />
               <h3 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                 Ready to ship faster audiences?
               </h3>

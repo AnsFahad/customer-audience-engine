@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useConsoleMode } from "@/components/console-context";
+import { LivePulseDot } from "@/components/live-telemetry";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 interface NavItem {
@@ -84,16 +85,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 function StatusDot({ state }: { state: "healthy" | "degraded" | "disabled" }) {
-  return (
-    <span
-      className={cn(
-        "inline-block size-2 rounded-full",
-        state === "healthy" && "bg-emerald-500 dark:bg-emerald-400",
-        state === "degraded" && "bg-rose-500 dark:bg-rose-400",
-        state === "disabled" && "bg-zinc-400 dark:bg-zinc-600"
-      )}
-    />
-  );
+  return <LivePulseDot state={state} />;
 }
 
 export function BrandMark({ className }: { className?: string }) {
@@ -117,18 +109,18 @@ export function BrandMark({ className }: { className?: string }) {
       />
       <path
         d="M16 6L25 11.2V20.8L16 26L7 20.8V11.2L16 6Z"
-        stroke="#22D3EE"
+        stroke="#68aebc"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
       <path
         d="M16 6V16M16 16L25 11.2M16 16L7 11.2M16 16V26"
-        stroke="#A78BFA"
-        strokeOpacity="0.85"
+        stroke="#94a3b8"
+        strokeOpacity="0.65"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="16" r="2.2" fill="#22D3EE" />
+      <circle cx="16" cy="16" r="2.2" fill="#68aebc" />
     </svg>
   );
 }
@@ -215,7 +207,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
-            className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/60"
+            className="flex items-center gap-2.5 min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400/50"
           >
             <BrandMark />
             <div className="min-w-0">
@@ -225,7 +217,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <Badge
                   variant="outline"
-                  className="hidden border-cyan-500/30 bg-cyan-500/10 font-mono text-[10px] uppercase tracking-wider text-cyan-700 dark:text-cyan-300 sm:inline-flex"
+                  className="hidden border-zinc-300 bg-zinc-100 font-mono text-[10px] uppercase tracking-wider text-zinc-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-300 sm:inline-flex"
                 >
                   Console
                 </Badge>
@@ -235,7 +227,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                     className="hidden items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-300 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-white/20 lg:inline-flex"
                   >
                     <span className="max-w-[140px] truncate">{workspace.name}</span>
-                    <span className="font-mono text-[10px] uppercase text-cyan-600 dark:text-cyan-400">
+                    <span className="font-mono text-[10px] uppercase text-zinc-500 dark:text-zinc-400">
                       {workspace.plan}
                     </span>
                   </Link>
@@ -320,7 +312,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
 
               {devTelemetry && (
                 <div className="flex items-center gap-2 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-2.5 py-1 text-xs">
-                  <span className="inline-block size-2 rounded-full bg-violet-500" />
+                  <span className="inline-block size-2 rounded-full bg-zinc-400 dark:bg-zinc-500" />
                   <span className="text-zinc-500 dark:text-zinc-400">Warehouse</span>
                   <span className="font-mono">{warehouseMode}</span>
                 </div>
@@ -387,7 +379,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/60",
+                "flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400/50",
                 active
                   ? "border border-zinc-200 bg-zinc-100 text-zinc-950 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-50"
                   : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900/50 dark:hover:text-zinc-200"
@@ -438,7 +430,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "group flex items-center gap-3 rounded-md border px-2.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/60",
+                    "group flex items-center gap-3 rounded-md border px-2.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400/50",
                     active
                       ? "border-zinc-200 bg-zinc-100 text-zinc-950 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-50"
                       : "border-transparent text-zinc-600 hover:border-zinc-200 hover:bg-zinc-100/70 dark:text-zinc-400 dark:hover:border-white/10 dark:hover:bg-zinc-900/50 dark:hover:text-zinc-200"
@@ -448,7 +440,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                     className={cn(
                       "size-4 shrink-0",
                       active
-                        ? "text-cyan-600 dark:text-cyan-400"
+                        ? "text-zinc-950 dark:text-zinc-100"
                         : "text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-300"
                     )}
                   />
@@ -471,30 +463,30 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             <div className="m-3 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/40 p-3">
               <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 <span>{devTelemetry ? "Engine Topology" : "Platform Status"}</span>
-                <span className="size-1.5 rounded-full bg-emerald-500" />
+                <LivePulseDot state="healthy" />
               </div>
               <div className="mt-2 space-y-1.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
                 <div className="flex justify-between">
                   <span>{devTelemetry ? "Hot OLTP" : "Compliance"}</span>
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-emerald-700 dark:text-emerald-300/80">
                     {devTelemetry ? "PgBouncer" : "GDPR Active"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>{devTelemetry ? "Cache Layer" : "Preview Speed"}</span>
-                  <span className="text-amber-600 dark:text-amber-400">
+                  <span className="text-amber-700 dark:text-amber-300/80">
                     {devTelemetry ? "Redis 7" : "Sub-5ms"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>{devTelemetry ? "Stream OLAP" : "Funnel Engine"}</span>
-                  <span className="text-cyan-600 dark:text-cyan-400">
+                  <span className="text-slate-700 dark:text-zinc-200">
                     {devTelemetry ? "Pinot 1.2" : "Live Stream"}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>{devTelemetry ? "Archive Mode" : "ML Scoring"}</span>
-                  <span className="text-violet-600 dark:text-violet-400">{warehouseMode}</span>
+                  <span className="text-zinc-700 dark:text-zinc-300">{warehouseMode}</span>
                 </div>
               </div>
             </div>

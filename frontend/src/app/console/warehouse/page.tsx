@@ -22,6 +22,7 @@ import {
 } from "@/lib/format";
 import type { RFMAnalyticsResponse, WarehouseStatusResponse } from "@/lib/types";
 import { useConsoleMode } from "@/components/console-context";
+import { AnimatedNumber, LiveBarTrack } from "@/components/live-telemetry";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,17 +51,17 @@ import {
 
 const COHORTS = ["ALL", "Champion", "At Risk", "Engaged Prospect", "New Lead", "Dormant"];
 
-const COHORT_COLORS: Record<string, string> = {
-  Champion: "#10b981",
-  "Engaged Prospect": "#06b6d4",
-  "At Risk": "#f59e0b",
-  Dormant: "#71717a",
-  "New Lead": "#8b5cf6",
-  "Recent Buyer": "#3b82f6",
+const COHORT_BAR_CLASSES: Record<string, string> = {
+  Champion: "bg-emerald-600 dark:bg-emerald-400/65",
+  "Engaged Prospect": "bg-teal-600 dark:bg-teal-400/60",
+  "At Risk": "bg-amber-600 dark:bg-amber-400/60",
+  Dormant: "bg-zinc-500 dark:bg-zinc-500/70",
+  "New Lead": "bg-slate-600 dark:bg-slate-400/65",
+  "Recent Buyer": "bg-sky-600 dark:bg-sky-400/60",
 };
 
 export default function ConsoleWarehousePage() {
-  const { devTelemetry, theme } = useConsoleMode();
+  const { devTelemetry } = useConsoleMode();
 
   const [statusData, setStatusData] = useState<WarehouseStatusResponse | null>(null);
   const [rfmData, setRfmData] = useState<RFMAnalyticsResponse | null>(null);
@@ -166,7 +167,6 @@ export default function ConsoleWarehousePage() {
     (a, b) => b[1] - a[1]
   );
   const maxCohortCount = Math.max(1, ...breakdownEntries.map(([, v]) => v));
-  const trackFill = theme === "dark" ? "rgba(255,255,255,0.06)" : "rgba(9,9,11,0.06)";
 
   return (
     <div className="space-y-6">
@@ -200,7 +200,7 @@ export default function ConsoleWarehousePage() {
           <Button
             onClick={() => setConfirmOpen(true)}
             disabled={etlRunning}
-            className="gap-2 bg-violet-500/15 text-violet-700 dark:text-violet-200 border border-violet-500/35 hover:bg-violet-500/25"
+            className="gap-2 border border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
             variant="outline"
           >
             {etlRunning ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
@@ -215,7 +215,7 @@ export default function ConsoleWarehousePage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
               <span>Archived Events</span>
-              <Archive className="size-4 text-violet-500" />
+              <Archive className="size-4 text-zinc-500 dark:text-zinc-400" />
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -223,7 +223,7 @@ export default function ConsoleWarehousePage() {
               <Skeleton className="h-8 w-28" />
             ) : (
               <div className="text-3xl font-semibold tracking-tight tabular-nums">
-                {formatNumber(statusData?.total_archived_rows)}
+                <AnimatedNumber value={statusData?.total_archived_rows} />
               </div>
             )}
             <p className="mt-1 font-mono text-[11px] tabular-nums text-zinc-500">
@@ -243,8 +243,8 @@ export default function ConsoleWarehousePage() {
             {loading && !statusData ? (
               <Skeleton className="h-8 w-20" />
             ) : (
-              <div className="text-3xl font-semibold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-300">
-                {statusData?.compression_multiplier ?? 1}x
+              <div className="text-3xl font-semibold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-300/80">
+                <AnimatedNumber value={statusData?.compression_multiplier ?? 1} decimals={2} suffix="x" />
               </div>
             )}
             <p className="mt-1 font-mono text-[11px] tabular-nums text-zinc-500">
@@ -265,7 +265,7 @@ export default function ConsoleWarehousePage() {
               <Skeleton className="h-8 w-24" />
             ) : (
               <div className="text-3xl font-semibold tracking-tight tabular-nums">
-                {formatNumber(statusData?.last_customers_scored)}
+                <AnimatedNumber value={statusData?.last_customers_scored} />
               </div>
             )}
             <p className="mt-1 font-mono text-[11px] tabular-nums text-zinc-500">
@@ -301,7 +301,7 @@ export default function ConsoleWarehousePage() {
         <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
           <CardHeader className="border-b border-zinc-200 dark:border-white/10 pb-4">
             <CardTitle className="flex items-center gap-2 text-base font-medium tracking-tight">
-              <BarChart3 className="size-4 text-violet-500" />
+              <BarChart3 className="size-4 text-zinc-500 dark:text-zinc-400" />
               <span>Behavioral Cohort Distribution</span>
             </CardTitle>
             <CardDescription className="text-xs text-zinc-500">
@@ -310,29 +310,31 @@ export default function ConsoleWarehousePage() {
           </CardHeader>
           <CardContent className="pt-5">
             <div className="space-y-3">
-              {breakdownEntries.map(([label, count]) => {
-                const pct = Math.max(1.5, (count / maxCohortCount) * 100);
+              {breakdownEntries.map(([label, count], idx) => {
+                const ratio = count / maxCohortCount;
                 const totalShare = rfmData?.total_customers
                   ? ((count / rfmData.total_customers) * 100).toFixed(1)
                   : "0.0";
-                const barColor = COHORT_COLORS[label] ?? "#06b6d4";
+                const barClass = COHORT_BAR_CLASSES[label] ?? "bg-slate-600 dark:bg-slate-400/65";
                 return (
                   <div key={label} className="grid grid-cols-12 items-center gap-3 text-xs">
                     <button
                       type="button"
                       onClick={() => setSelectedSegment(label)}
-                      className="col-span-4 sm:col-span-3 truncate text-left font-medium hover:text-cyan-600 dark:hover:text-cyan-300"
+                      className="col-span-4 sm:col-span-3 truncate text-left font-medium hover:text-zinc-950 dark:hover:text-zinc-100"
                     >
                       {label}
                     </button>
                     <div className="col-span-5 sm:col-span-7">
-                      <svg width="100%" height="14" className="overflow-visible">
-                        <rect x="0" y="2" width="100%" height="10" rx="5" fill={trackFill} />
-                        <rect x="0" y="2" width={`${pct}%`} height="10" rx="5" fill={barColor} />
-                      </svg>
+                      <LiveBarTrack
+                        ratio={ratio}
+                        barClassName={barClass}
+                        heightClass="h-2.5"
+                        delay={idx * 0.04}
+                      />
                     </div>
                     <div className="col-span-3 sm:col-span-2 text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-                      {formatNumber(count)}{" "}
+                      <AnimatedNumber value={count} />{" "}
                       <span className="text-zinc-400">({totalShare}%)</span>
                     </div>
                   </div>
@@ -348,7 +350,7 @@ export default function ConsoleWarehousePage() {
         <CardHeader className="flex flex-col gap-4 border-b border-zinc-200 dark:border-white/10 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2 text-base font-medium tracking-tight">
-              <Database className="size-4 text-violet-500" />
+              <Database className="size-4 text-zinc-500 dark:text-zinc-400" />
               <span>Customer RFM Leaderboard</span>
             </CardTitle>
             <CardDescription className="text-xs text-zinc-500">
@@ -374,7 +376,7 @@ export default function ConsoleWarehousePage() {
                     className={cn(
                       "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                       active
-                        ? "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-200"
+                        ? "border-zinc-400 bg-zinc-200/70 text-zinc-950 dark:border-white/25 dark:bg-white/[0.08] dark:text-zinc-100"
                         : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
                     )}
                   >
@@ -447,9 +449,9 @@ export default function ConsoleWarehousePage() {
                         className={cn(
                           "text-[11px]",
                           c.segment_label === "Champion"
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            ? "border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-300/80"
                             : c.segment_label === "At Risk"
-                              ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              ? "border-amber-500/25 bg-amber-500/[0.08] text-amber-700 dark:border-amber-500/20 dark:text-amber-300/80"
                               : "border-zinc-200 dark:border-white/10"
                         )}
                       >
@@ -493,7 +495,7 @@ export default function ConsoleWarehousePage() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => void handleRunBatchScoring()}
-              className="bg-violet-600 text-white hover:bg-violet-500"
+              className="bg-zinc-950 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200"
             >
               Confirm &amp; Run Sync
             </AlertDialogAction>

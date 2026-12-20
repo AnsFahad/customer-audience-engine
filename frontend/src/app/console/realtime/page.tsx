@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Activity, Cpu, Flame, Gauge, Loader2, Radio, Zap } from "lucide-react";
-import { cn } from "cn";
 import { api, ApiError } from "@/lib/api";
 import { formatDurationMs, formatNumber, formatPercent } from "@/lib/format";
 import type {
@@ -12,6 +11,14 @@ import type {
   RealtimeFunnelResponse,
 } from "@/lib/types";
 import { useConsoleMode } from "@/components/console-context";
+import {
+  AnimatedNumber,
+  LiveAreaChart,
+  LiveBarTrack,
+  LivePulseDot,
+  type TelemetryPoint,
+} from "@/components/live-telemetry";
+import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,9 +69,30 @@ export default function ConsoleRealtimePage() {
   const [funnelData, setFunnelData] = useState<RealtimeFunnelResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [burstRunning, setBurstRunning] = useState<boolean>(false);
+  const [autoPoll, setAutoPoll] = useState<boolean>(true);
+  const [streamHistory, setStreamHistory] = useState<TelemetryPoint[]>([]);
 
-  const runQueries = useCallback(async () => {
-    setLoading(true);
+  const recordTelemetrySample = useCallback(
+    (aud: RealtimeAudienceCountResponse, fun: RealtimeFunnelResponse) => {
+      const ts = new Date().toLocaleTimeString("en-US", {
+        hour12: false,
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setStreamHistory((prev) => [
+        ...prev.slice(-14),
+        {
+          label: ts,
+          value: Number(aud.pinot_time_used_ms ?? fun.pinot_time_used_ms ?? 0),
+          meta: `${formatNumber(aud.matching_events)} events · ${formatNumber(aud.estimated_audience)} reach`,
+        },
+      ]);
+    },
+    []
+  );
+
+  const runQueries = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const actDays = Math.min(365, Math.max(1, Number(activityDays) || 30));
       const excl =
@@ -82,14 +110,18 @@ export default function ConsoleRealtimePage() {
       ]);
       setAudienceData(aud);
       setFunnelData(fun);
+      recordTelemetrySample(aud, fun);
     } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.detail : "Real-time stream broker unavailable"
-      );
+      if (!silent) {
+        toast.error(
+          err instanceof ApiError ? err.detail : "Real-time stream broker unavailable"
+        );
+      }
+      setAutoPoll(false);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [activityDays, category, city, excludeDays, windowMinutes]);
+  }, [activityDays, category, city, excludeDays, recordTelemetrySample, windowMinutes]);
 
   useEffect(() => {
     let active = true;
@@ -112,9 +144,11 @@ export default function ConsoleRealtimePage() {
         if (active) {
           setAudienceData(aud);
           setFunnelData(fun);
+          recordTelemetrySample(aud, fun);
         }
       } catch (err) {
         if (active) {
+          setAutoPoll(false);
           toast.error(
             err instanceof ApiError ? err.detail : "Real-time stream broker unavailable"
           );
@@ -127,7 +161,15 @@ export default function ConsoleRealtimePage() {
     return () => {
       active = false;
     };
-  }, [activityDays, category, city, excludeDays, windowMinutes]);
+  }, [activityDays, category, city, excludeDays, recordTelemetrySample, windowMinutes]);
+
+  useEffect(() => {
+    if (!autoPoll) return;
+    const id = window.setInterval(() => {
+      void runQueries(true);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [autoPoll, runQueries]);
 
   const handleTrafficBurst = async () => {
     setBurstRunning(true);
@@ -186,11 +228,23 @@ export default function ConsoleRealtimePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 px-3 py-1.5">
+            <LivePulseDot state={autoPoll ? "healthy" : "disabled"} />
+            <Label htmlFor="olap-autopoll" className="text-xs">
+              Live 5s Poll
+            </Label>
+            <Switch
+              id="olap-autopoll"
+              size="sm"
+              checked={autoPoll}
+              onCheckedChange={setAutoPoll}
+            />
+          </div>
           <Button
             variant="outline"
             onClick={() => void handleTrafficBurst()}
             disabled={burstRunning}
-            className="gap-2 border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20"
+            className="gap-2 border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
           >
             {burstRunning ? <Loader2 className="size-4 animate-spin" /> : <Flame className="size-4" />}
             <span>Simulate Live Burst (100 Events)</span>
@@ -212,15 +266,15 @@ export default function ConsoleRealtimePage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
               <span>{devTelemetry ? "Theta Sketch Reach" : "Active Shopper Reach"}</span>
-              <Radio className="size-4 text-cyan-600 dark:text-cyan-400" />
+              <Radio className="size-4 text-zinc-500 dark:text-zinc-400" />
             </CardDescription>
           </CardHeader>
           <CardContent>
             {loading && !audienceData ? (
               <Skeleton className="h-8 w-24" />
             ) : (
-              <div className="text-3xl font-semibold tracking-tight tabular-nums text-cyan-600 dark:text-cyan-300">
-                {formatNumber(audienceData?.estimated_audience)}
+              <div className="text-3xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-zinc-100">
+                <AnimatedNumber value={audienceData?.estimated_audience} />
               </div>
             )}
             <p className="mt-1 text-[11px] text-zinc-500">
@@ -243,7 +297,7 @@ export default function ConsoleRealtimePage() {
               <Skeleton className="h-8 w-24" />
             ) : (
               <div className="text-3xl font-semibold tracking-tight tabular-nums">
-                {formatNumber(audienceData?.matching_events)}
+                <AnimatedNumber value={audienceData?.matching_events} />
               </div>
             )}
             <p className="mt-1 font-mono text-[11px] tabular-nums text-zinc-500">
@@ -267,7 +321,7 @@ export default function ConsoleRealtimePage() {
             ) : (
               <div className="flex items-baseline gap-1.5">
                 <span className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
-                  {formatNumber(audienceData?.pinot_time_used_ms)}
+                  <AnimatedNumber value={audienceData?.pinot_time_used_ms} />
                 </span>
                 <span className="font-mono text-sm text-zinc-500">ms</span>
               </div>
@@ -433,30 +487,42 @@ export default function ConsoleRealtimePage() {
             </Badge>
           </CardHeader>
           <CardContent className="space-y-6 pt-6">
+            {streamHistory.length > 0 && (
+              <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-950/60 p-3.5">
+                <div className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  <span>Live Pinot OLAP Query Trace (ms)</span>
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    {autoPoll ? "auto-polling 5s" : "manual snapshot"}
+                  </span>
+                </div>
+                <LiveAreaChart data={streamHistory} height={82} unit="ms" accent="teal" />
+              </div>
+            )}
+
             {[
               {
                 label: "Product Views",
                 code: "VIEW_PRODUCT",
                 count: viewCount,
-                color: "bg-cyan-500 dark:bg-cyan-400",
+                color: "bg-slate-600 dark:bg-slate-400/65",
                 sub: "Top-of-funnel category discovery",
               },
               {
                 label: "Cart Additions",
                 code: "ADD_TO_CART",
                 count: cartCount,
-                color: "bg-violet-500 dark:bg-violet-400",
+                color: "bg-teal-600 dark:bg-teal-400/60",
                 sub: `View -> Cart conversion: ${formatPercent(funnelData?.conversion_rates?.view_to_cart)}`,
               },
               {
                 label: "Completed Purchases",
                 code: "PURCHASE",
                 count: purchaseCount,
-                color: "bg-emerald-500 dark:bg-emerald-400",
+                color: "bg-emerald-600 dark:bg-emerald-400/65",
                 sub: `Cart -> Buy: ${formatPercent(funnelData?.conversion_rates?.cart_to_purchase)} | View -> Buy: ${formatPercent(funnelData?.conversion_rates?.view_to_purchase)}`,
               },
-            ].map((stage) => {
-              const widthPct = Math.max(2, Math.round((stage.count / maxFunnel) * 100));
+            ].map((stage, idx) => {
+              const ratio = stage.count / maxFunnel;
               return (
                 <div key={stage.code} className="space-y-2">
                   <div className="flex items-baseline justify-between gap-2">
@@ -467,15 +533,15 @@ export default function ConsoleRealtimePage() {
                       <span className="ml-3 text-xs text-zinc-500">{stage.sub}</span>
                     </div>
                     <span className="font-mono text-lg font-semibold tabular-nums">
-                      {formatNumber(stage.count)}
+                      <AnimatedNumber value={stage.count} />
                     </span>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-white/10">
-                    <div
-                      className={cn("h-full rounded-full transition-all duration-300", stage.color)}
-                      style={{ width: `${widthPct}%` }}
-                    />
-                  </div>
+                  <LiveBarTrack
+                    ratio={ratio}
+                    barClassName={stage.color}
+                    heightClass="h-3"
+                    delay={idx * 0.05}
+                  />
                 </div>
               );
             })}

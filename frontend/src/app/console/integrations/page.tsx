@@ -349,7 +349,7 @@ export default function ConsoleIntegrationsPage() {
           size="sm"
           className="gap-1.5 border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-zinc-900"
         >
-          <Send className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+          <Send className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-400" />
           <span>Sync Campaigns</span>
         </Button>
       </div>
@@ -360,7 +360,7 @@ export default function ConsoleIntegrationsPage() {
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base tracking-tight">
-                  <CreditCard className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                  <CreditCard className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
                   Workspace Plan & Metering
                 </CardTitle>
                 {workspace && (
@@ -406,7 +406,7 @@ export default function ConsoleIntegrationsPage() {
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                         <div
-                          className="h-full rounded-full bg-cyan-500 transition-all"
+                          className="h-full rounded-full bg-zinc-700 dark:bg-zinc-300/80 transition-all"
                           style={{ width: `${Math.max(2, quotaRatio)}%` }}
                         />
                       </div>
@@ -440,14 +440,14 @@ export default function ConsoleIntegrationsPage() {
                             onClick={() => void handlePlanChange(tier.id)}
                             className={`rounded-lg border p-2.5 text-left transition-colors ${
                               isActive
-                                ? "border-cyan-500/50 bg-cyan-500/10"
+                                ? "border-zinc-400 bg-zinc-100 dark:border-white/25 dark:bg-white/[0.07]"
                                 : "border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-white/10 dark:bg-zinc-950/60 dark:hover:border-white/25"
                             }`}
                           >
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-semibold">{tier.label}</span>
                               {isActive && (
-                                <Check className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
+                                <Check className="h-3.5 w-3.5 text-zinc-900 dark:text-zinc-200" />
                               )}
                             </div>
                             <p className="mt-1 font-mono text-xs font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
@@ -463,7 +463,7 @@ export default function ConsoleIntegrationsPage() {
                         href={workspace.stripe_checkout_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-cyan-600 hover:underline dark:text-cyan-400"
+                        className="inline-flex items-center gap-1 text-xs text-zinc-700 hover:underline dark:text-zinc-300"
                       >
                         Open Stripe Billing Portal <ExternalLink className="h-3 w-3" />
                       </a>
@@ -477,7 +477,7 @@ export default function ConsoleIntegrationsPage() {
           <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 lg:col-span-7">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base tracking-tight">
-                <KeyRound className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                <KeyRound className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
                 Scoped API Keys
               </CardTitle>
               <CardDescription>

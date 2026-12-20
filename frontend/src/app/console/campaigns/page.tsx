@@ -310,7 +310,7 @@ export default function CampaignsPage() {
       <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
         <CardHeader className="flex flex-col gap-4 border-b border-zinc-200 dark:border-white/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <Megaphone className="size-4 text-cyan-600 dark:text-cyan-400" />
+            <Megaphone className="size-4 text-zinc-600 dark:text-zinc-400" />
             <CardTitle className="text-base font-medium tracking-tight">
               Campaign History
             </CardTitle>
@@ -325,7 +325,7 @@ export default function CampaignsPage() {
                 className={cn(
                   "rounded-md border px-2.5 py-1 text-xs font-medium capitalize transition-colors",
                   statusFilter === st
-                    ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-200"
+                    ? "border-zinc-400 bg-zinc-200/70 text-zinc-950 dark:border-white/25 dark:bg-white/[0.08] dark:text-zinc-100"
                     : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
                 )}
               >
@@ -360,7 +360,7 @@ export default function CampaignsPage() {
                 <TableRow className="border-zinc-200 dark:border-white/10">
                   <TableCell colSpan={6} className="h-32 text-center text-sm text-zinc-500">
                     No campaigns found yet. Launch one from the{" "}
-                    <Link href="/console" className="text-cyan-600 dark:text-cyan-400 hover:underline">
+                    <Link href="/console" className="text-zinc-900 dark:text-zinc-200 hover:underline">
                       Audience Builder
                     </Link>
                     .
@@ -447,7 +447,7 @@ export default function CampaignsPage() {
                             setAudCursorHistory([]);
                             void loadAudience(camp, null, []);
                           }}
-                          className="gap-1 text-cyan-600 dark:text-cyan-400"
+                          className="gap-1 text-zinc-700 dark:text-zinc-300"
                         >
                           <Users className="size-3" />
                           <span>Audience</span>
