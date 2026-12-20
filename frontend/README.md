@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PulseStack CDP — Next.js 16 Frontend (`frontend/`)
 
-## Getting Started
+Commercial SaaS landing page, TCO estimator, and multi-tenant CDP console built with **Next.js 16.5 (App Router)**, **TypeScript (`strict: true`)**, **Tailwind CSS v4**, **`shadcn/ui` (`@base-ui/react`)**, **`lucide-react`**, and **`framer-motion`**.
 
-First, run the development server:
+## Key Routes
 
-```bash
+| Route | Purpose |
+|---|---|
+| `/` | Commercial landing page, live cluster telemetry, interactive product tour, 4B-row TCO calculator, and lead capture (`POST /api/leads`) |
+| `/console` | Audience Builder (`POST /api/v1/segments/preview`, Redis `X-Cache` telemetry, async campaign launch) |
+| `/console/campaigns` | Campaign jobs manager, pause/resume controls, CSV export, and outbound webhook sync (`POST /api/v1/campaigns/{id}/sync`) |
+| `/console/realtime` | Apache Pinot live conversion funnels (`VIEW_PRODUCT -> ADD_TO_CART -> PURCHASE`) + 100-event Redpanda burst trigger |
+| `/console/warehouse` | DuckDB / Snowflake archive stats, cohort charts, and async Reverse-ETL ML propensity scoring |
+| `/console/customers` | `after_id` cursor-paginated 100k Customer Directory, profile timeline, and atomic GDPR opt-out toggle |
+| `/console/integrations` | Workspace plan metering, `pk_live_` / `sk_live_` API keys, 3-line JS SDK snippet, checkout webhook simulator, and destination CRUD |
+| `/login` · `/signup` | Multi-tenant workspace registration & HS256 JWT authentication |
+
+## Local Development
+
+```powershell
+cd frontend
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://127.0.0.1:3000`. All `/api/v1/:path*` calls proxy automatically to `BACKEND_URL` (default `http://127.0.0.1:8000`) via [next.config.ts](next.config.ts).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Vercel Deployment & Build Checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Set **Root Directory** to `frontend` and configure `BACKEND_URL=https://<your-fastapi-host>` in Vercel Environment Variables.
+- Production checks:
+  ```powershell
+  npm run lint
+  npx tsc --noEmit
+  npm run build
+  ```
