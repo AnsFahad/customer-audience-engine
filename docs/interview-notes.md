@@ -50,7 +50,9 @@
 
 ---
 
-## 4. Database Portability & Benchmark Truthfulness
+## 4. Database Portability & Historical V1 Benchmark Note
+
+> **Note:** The Q9 note below reflects the initial V1 baseline (`5,000` customers / `50,000` events on SQLite). Current V2/V3 PostgreSQL 16 + PgBouncer + Redis + Pinot + `11M`-row DuckDB benchmarks and test commands live in [docs/benchmark-report.md](./benchmark-report.md) and [README.md](../README.md).
 
 ### Q9: Which database engine did your benchmarks and tests run on?
 - **Defense:**

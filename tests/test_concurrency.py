@@ -95,3 +95,49 @@ def test_concurrent_duplicate_customer_registration(client: TestClient, db_sessi
     stmt = select(func.count(Customer.id)).where(Customer.email == "race.customer@example.com")
     count = db_session.execute(stmt).scalar()
     assert count == 1
+
+
+def test_concurrent_conflicting_event_key_returns_409(client: TestClient, db_session: Session):
+    """
+    Simulates concurrent conflicting writes sharing the same event_key with distinct amounts:
+    Exactly one request succeeds with 201 Created and all conflicting writers receive 409 Conflict.
+    """
+    c_res = client.post(
+        "/api/v1/customers",
+        json={
+            "email": "race.conflict@example.com",
+            "first_name": "Race",
+            "last_name": "Conflict",
+            "country": "US",
+            "consent_email": True,
+        },
+    )
+    cid = c_res.json()["id"]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    shared_key = f"evt_conflict_race_{cid}"
+
+    def send_variant(amount: str):
+        return client.post(
+            "/api/v1/events",
+            json={
+                "event_key": shared_key,
+                "customer_id": cid,
+                "event_type": "PURCHASE",
+                "event_timestamp": now_iso,
+                "monetary_value": amount,
+                "event_payload": {"order_id": f"ORD-{amount}"},
+            },
+        )
+
+    results = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [executor.submit(send_variant, f"{10 + i}.00") for i in range(8)]
+        for f in concurrent.futures.as_completed(futures):
+            results.append(f.result())
+
+    status_codes = [r.status_code for r in results]
+    assert status_codes.count(status.HTTP_201_CREATED) == 1
+    assert status_codes.count(status.HTTP_409_CONFLICT) == 7
+
+    stmt = select(func.count(Event.id)).where(Event.event_key == shared_key)
+    assert db_session.execute(stmt).scalar() == 1

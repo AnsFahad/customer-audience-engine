@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 from src.core.database import get_db
 from src.schemas.segment import SegmentPreviewRequest, SegmentPreviewResponse
@@ -15,6 +15,8 @@ router = APIRouter()
 )
 def preview_segment(
     dto: SegmentPreviewRequest,
+    response: Response,
+    bypass_cache: bool = Query(default=False, description="Bypass Redis cache for direct DB benchmarking"),
     db: Session = Depends(get_db),
 ):
     """
@@ -25,4 +27,7 @@ def preview_segment(
     4. Enforces marketing_consent = true when require_marketing_consent is set.
     """
     service = SegmentService(db)
-    return service.preview_segment(dto)
+    result, cache_status, elapsed_ms = service.preview_segment(dto, bypass_cache=bypass_cache)
+    response.headers["X-Cache"] = cache_status
+    response.headers["X-Query-Time-Ms"] = f"{elapsed_ms:.2f}"
+    return result

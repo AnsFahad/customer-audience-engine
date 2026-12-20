@@ -2,7 +2,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from src.core.database import get_db
-from src.schemas.customer import CustomerCreate, CustomerUpdate, CustomerResponse
+from src.schemas.customer import (
+    CustomerCreate,
+    CustomerUpdate,
+    CustomerResponse,
+    CustomerListResponse,
+)
 from src.schemas.analytics import RFMAnalyticsResponse
 from src.services.customer_service import CustomerService
 from src.services.analytics_service import AnalyticsService
@@ -26,6 +31,33 @@ def create_customer(
 
 
 @router.get(
+    "/customers",
+    response_model=CustomerListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List Customer Profiles",
+)
+def list_customers(
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    after_id: Optional[int] = Query(default=None, ge=0, description="Cursor customer ID for keyset pagination"),
+    search: Optional[str] = Query(default=None, max_length=120, description="Case-insensitive email/name search"),
+    city: Optional[str] = Query(default=None, max_length=100, description="Filter by city"),
+    consent_email: Optional[bool] = Query(default=None, description="Filter by email consent flag"),
+    db: Session = Depends(get_db),
+):
+    """Lists customer profiles with keyset cursor (after_id), offset pagination, and filters."""
+    service = CustomerService(db)
+    return service.list_customers(
+        limit=limit,
+        offset=offset,
+        after_id=after_id,
+        search=search,
+        city=city,
+        consent_email=consent_email,
+    )
+
+
+@router.get(
     "/customers/analytics/rfm",
     response_model=RFMAnalyticsResponse,
     status_code=status.HTTP_200_OK,
@@ -39,8 +71,7 @@ def get_customer_rfm_analytics(
 ):
     """
     Computes Recency, Frequency, and Monetary (RFM) aggregations across the customer base.
-    Uses relational GROUP BY, COUNT, SUM(CASE ...), and MAX aggregations.
-    Categorizes profiles into marketing personas for targeting and retention.
+    Applies filtering in SQL CTEs prior to LIMIT so cohort metrics remain accurate.
     """
     service = AnalyticsService(db)
     return service.calculate_rfm_analytics(
@@ -76,6 +107,6 @@ def update_customer(
     dto: CustomerUpdate,
     db: Session = Depends(get_db),
 ):
-    """Updates mutable fields (name, city, consent) of an existing customer."""
+    """Updates mutable fields (name, city, consent) and cascades consent revocation."""
     service = CustomerService(db)
     return service.update_customer(customer_id, dto)

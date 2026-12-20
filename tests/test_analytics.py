@@ -201,3 +201,51 @@ def test_rfm_analytics_segment_filter(client: TestClient):
 
     assert data["total_customers"] == 1
     assert data["customers"][0]["segment_label"] == "New Lead"
+
+
+def test_rfm_analytics_filtering_before_limit_with_60_customers(client: TestClient):
+    """
+    Verifies SQL CTE filters (segment=New Lead) apply BEFORE LIMIT 50 when >50 customers exist,
+    and total_customers/cohort_breakdown/total_revenue accurately reflect all 60 customers.
+    """
+    # Create 55 Champions ($200 spend each) who rank ahead of New Leads in default ORDER BY
+    for i in range(55):
+        _create_customer_with_events(
+            client,
+            email=f"champ60_{i}@example.com",
+            first_name=f"Champ{i}",
+            city="Bengaluru",
+            events_data=[
+                ("VIEW_PRODUCT", 4, 0.0),
+                ("PURCHASE", 2, 200.0),
+            ],
+        )
+
+    # Create 5 New Leads (1 event, $0 spend)
+    for i in range(5):
+        _create_customer_with_events(
+            client,
+            email=f"lead60_{i}@example.com",
+            first_name=f"Lead{i}",
+            city="Mumbai",
+            events_data=[("VIEW_PRODUCT", 1, 0.0)],
+        )
+
+    # 1. Filtered query with default limit=50 must still return all 5 New Leads
+    filtered_res = client.get("/api/v1/customers/analytics/rfm?segment=New Lead&limit=50")
+    assert filtered_res.status_code == status.HTTP_200_OK
+    filtered_data = filtered_res.json()
+    assert filtered_data["total_customers"] == 5
+    assert len(filtered_data["customers"]) == 5
+    assert all(c["segment_label"] == "New Lead" for c in filtered_data["customers"])
+    assert filtered_data["cohort_breakdown"]["New Lead"] == 5
+
+    # 2. Unfiltered query with limit=50 returns 50 rows while reporting exact full cohort totals (60)
+    full_res = client.get("/api/v1/customers/analytics/rfm?limit=50")
+    assert full_res.status_code == status.HTTP_200_OK
+    full_data = full_res.json()
+    assert len(full_data["customers"]) == 50
+    assert full_data["total_customers"] == 60
+    assert full_data["cohort_breakdown"]["Champion"] == 55
+    assert full_data["cohort_breakdown"]["New Lead"] == 5
+    assert full_data["total_revenue"] == 55 * 200.0

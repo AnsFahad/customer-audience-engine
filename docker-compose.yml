@@ -1,0 +1,128 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cdp_engine
+      POSTGRES_USER: cdp
+      POSTGRES_PASSWORD: cdp_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cdp -d cdp_engine"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: cdp
+      DB_PASSWORD: cdp_pass
+      DB_NAME: cdp_engine
+      POOL_MODE: transaction
+      AUTH_TYPE: scram-sha-256
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+      MAX_CLIENT_CONN: "200"
+      DEFAULT_POOL_SIZE: "20"
+    ports:
+      - "6432:5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.4
+    command:
+      - redpanda
+      - start
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:19092
+      - --memory
+      - 512M
+      - --smp
+      - "1"
+      - --overprovisioned
+    ports:
+      - "19092:19092"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redpanda-init:
+    image: redpandadata/redpanda:v24.2.4
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until rpk cluster info -X brokers=redpanda:9092 >/dev/null 2>&1; do sleep 1; done
+        rpk topic create cdp.events.raw -p 3 -X brokers=redpanda:9092 || true
+        rpk topic create cdp.events.dlq -p 1 -X brokers=redpanda:9092 || true
+        rpk topic create cdp.customers.updates -p 3 -X brokers=redpanda:9092 || true
+
+  pinot-zookeeper:
+    image: zookeeper:3.9
+    environment:
+      ZOO_MAX_CLIENT_CNXNS: "60"
+      JVMFLAGS: "-Xms64m -Xmx128m"
+    ports:
+      - "2181:2181"
+    healthcheck:
+      test: ["CMD-SHELL", "zkServer.sh status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pinot:
+    image: apachepinot/pinot:1.2.0
+    hostname: pinot
+    command:
+      - StartServiceManager
+      - -clusterName
+      - PinotCluster
+      - -zkAddress
+      - pinot-zookeeper:2181
+      - -bootstrapConfigPaths
+      - /opt/pinot/cdp-conf/controller.conf
+      - /opt/pinot/cdp-conf/broker.conf
+      - /opt/pinot/cdp-conf/server.conf
+    environment:
+      JAVA_OPTS: "-Xms512m -Xmx1536m"
+    ports:
+      - "9000:9000"
+      - "8099:8099"
+    volumes:
+      - pinot_data:/tmp/pinot-quick-start
+      - ./infra/pinot:/opt/pinot/cdp-conf:ro
+    depends_on:
+      pinot-zookeeper:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redpanda_data:
+  pinot_data:

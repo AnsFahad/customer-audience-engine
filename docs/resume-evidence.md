@@ -4,7 +4,9 @@
 
 ---
 
-## 1. Verified Performance Benchmarks (Phase 8 Performance Audit)
+## 1. Historical V1 Performance Benchmarks (Pre-V2/V3 Multi-Tier Baseline)
+
+> **Note:** This archive preserves the V1 SQLite baseline (`5,000` / `50,000`, 37 tests). For current PostgreSQL 16 + PgBouncer + Redis 7 + Apache Pinot + `11M`-row DuckDB/Parquet numbers (`41.81x` Postgres index speedup, `56.82x` Redis speedup, `14.74x` ZSTD compression, `63` pytest cases), see [docs/benchmark-report.md](./benchmark-report.md).
 
 ### Benchmark Environment
 - **Operating System:** Windows 11 (AMD64)

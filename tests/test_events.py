@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from fastapi.testclient import TestClient
 from fastapi import status
@@ -213,3 +213,86 @@ def test_event_validation_errors(client: TestClient):
         },
     )
     assert res2.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    # Future timestamp (>60s clock drift)
+    future_iso = (datetime.now(timezone.utc) + timedelta(seconds=120)).isoformat()
+    res3 = client.post(
+        "/api/v1/events",
+        json={
+            "event_key": "evt_future_ts",
+            "customer_id": 1,
+            "event_type": "VIEW_PRODUCT",
+            "event_timestamp": future_iso,
+        },
+    )
+    assert res3.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+def test_email_open_event_ingestion(client: TestClient):
+    """Verifies that email_open normalizes to EMAIL_OPEN and ingests successfully."""
+    customer_id = _create_sample_customer(client, "emailopen.test@example.com")
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    res = client.post(
+        "/api/v1/events",
+        json={
+            "event_key": "evt_email_open_001",
+            "customer_id": customer_id,
+            "event_type": "email_open",
+            "event_timestamp": now_iso,
+            "monetary_value": "0.00",
+            "event_payload": {"campaign_id": 12},
+        },
+    )
+    assert res.status_code == status.HTTP_201_CREATED
+    assert res.json()["event_type"] == "EMAIL_OPEN"
+
+
+def test_idempotent_event_same_key_different_timestamp_conflict(client: TestClient):
+    """Verifies that reusing event_key with a different event_timestamp returns 409 Conflict."""
+    customer_id = _create_sample_customer(client, "ts.conflict@example.com")
+    ts1 = datetime.now(timezone.utc) - timedelta(minutes=5)
+    ts2 = ts1 - timedelta(seconds=30)
+
+    res1 = client.post(
+        "/api/v1/events",
+        json={
+            "event_key": "evt_ts_conflict_001",
+            "customer_id": customer_id,
+            "event_type": "VIEW_PRODUCT",
+            "event_timestamp": ts1.isoformat(),
+            "monetary_value": "0.00",
+            "event_payload": {"category": "Books"},
+        },
+    )
+    assert res1.status_code == status.HTTP_201_CREATED
+
+    # Same key, identical payload, DIFFERENT timestamp -> 409 Conflict
+    res2 = client.post(
+        "/api/v1/events",
+        json={
+            "event_key": "evt_ts_conflict_001",
+            "customer_id": customer_id,
+            "event_type": "VIEW_PRODUCT",
+            "event_timestamp": ts2.isoformat(),
+            "monetary_value": "0.00",
+            "event_payload": {"category": "Books"},
+        },
+    )
+    assert res2.status_code == status.HTTP_409_CONFLICT
+    assert "Idempotency conflict" in res2.json()["detail"]
+
+    # Same key, same UTC instant represented in +05:30 offset -> 200 OK idempotent replay
+    ist = timezone(timedelta(hours=5, minutes=30))
+    res3 = client.post(
+        "/api/v1/events",
+        json={
+            "event_key": "evt_ts_conflict_001",
+            "customer_id": customer_id,
+            "event_type": "VIEW_PRODUCT",
+            "event_timestamp": ts1.astimezone(ist).isoformat(),
+            "monetary_value": "0.00",
+            "event_payload": {"category": "Books"},
+        },
+    )
+    assert res3.status_code == status.HTTP_200_OK

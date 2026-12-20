@@ -1,3 +1,5 @@
+from datetime import datetime
+from decimal import Decimal
 from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -53,6 +55,9 @@ class SegmentCustomerSample(BaseModel):
     city: Optional[str]
     country: str
     consent_email: bool
+    buy_score: Decimal = Field(default=Decimal("0.0000"))
+    churn_risk: Decimal = Field(default=Decimal("0.0000"))
+    scores_updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
 

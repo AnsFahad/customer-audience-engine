@@ -1,370 +1,86 @@
 # REST API Specification & Data Contracts
 
-## 1. Overview & Conventions
-
-All endpoints follow RESTful standards and are prefixed with `/api/v1`.
-- **Payload Format:** JSON (`Content-Type: application/json`)
-- **Timestamps:** ISO 8601 with timezone (e.g. `2026-11-18T10:30:00Z`)
-- **HTTP Status Codes:**
-  - `200 OK`: Successful read or idempotent update
-  - `201 Created`: Resource successfully created
-  - `400 Bad Request`: Business rule violation
-  - `404 Not Found`: Resource does not exist
-  - `409 Conflict`: Unique constraint violation (e.g. duplicate email)
-  - `422 Unprocessable Entity`: Pydantic schema validation failure
-  - `503 Service Unavailable`: Database or critical dependency offline
+All endpoints are prefixed with `/api/v1` and accept/return JSON (`Content-Type: application/json`) with timezone-aware ISO 8601 timestamps.
 
 ---
 
-## 2. Customer Profile Endpoints
+## 1. Health & Subsystems
+
+### `GET /api/v1/health`
+Verifies database connectivity (`200 OK` or `503 Service Unavailable`) and reports enabled subsystem health in `subsystems` (`database`, `warehouse.mode`, optional `redis.status`, optional `pinot.status` + `ingestion_lag_ms`).
+
+---
+
+## 2. Customer Profiles, Consent Compliance & RFM Analytics
 
 ### `POST /api/v1/customers`
-Registers a new customer profile with marketing consent preferences.
+Creates a customer profile (`201 Created`, or `409 Conflict` on duplicate email) and emits a `cdp.customers.updates` snapshot into `outbox_events` inside the same ACID transaction.
 
-- **Request Body:**
-```json
-{
-  "email": "rahul.verma@example.com",
-  "first_name": "Rahul",
-  "last_name": "Verma",
-  "country": "IN",
-  "city": "Bengaluru",
-  "consent_email": true,
-  "consent_sms": false
-}
-```
-
-- **Response (201 Created):**
-```json
-{
-  "id": 101,
-  "email": "rahul.verma@example.com",
-  "first_name": "Rahul",
-  "last_name": "Verma",
-  "country": "IN",
-  "city": "Bengaluru",
-  "consent_email": true,
-  "consent_sms": false,
-  "created_at": "2026-11-18T10:30:00Z",
-  "updated_at": "2026-11-18T10:30:00Z"
-}
-```
-
----
+### `GET /api/v1/customers?limit=50&offset=0&after_id=`
+Lists customer profiles supporting keyset cursor pagination (`after_id` returning `next_cursor`) as well as `offset` pagination. Each `CustomerResponse` includes Reverse-ETL ML score fields: `buy_score`, `churn_risk`, and `scores_updated_at`.
 
 ### `GET /api/v1/customers/{customer_id}`
-Retrieves customer profile by ID.
-
-- **Response (200 OK):**
-```json
-{
-  "id": 101,
-  "email": "rahul.verma@example.com",
-  "first_name": "Rahul",
-  "last_name": "Verma",
-  "country": "IN",
-  "city": "Bengaluru",
-  "consent_email": true,
-  "consent_sms": false,
-  "created_at": "2026-11-18T10:30:00Z",
-  "updated_at": "2026-11-18T10:30:00Z"
-}
-```
-
----
+Retrieves a single customer profile (`200 OK` or `404 Not Found`).
 
 ### `PATCH /api/v1/customers/{customer_id}`
-Updates customer profile details and consent flags.
+Updates mutable profile fields (`first_name`, `last_name`, `city`, `consent_email`, `consent_sms`) and writes a `cdp.customers.updates` outbox event. When `consent_email` flips `true -> false`, atomically updates all `qualified` rows in `campaign_audience` for that customer to `suppressed` before `commit()`.
 
-- **Request Body:**
-```json
-{
-  "city": "Pune",
-  "consent_email": false
-}
-```
-
-- **Response (200 OK):**
-```json
-{
-  "id": 101,
-  "email": "rahul.verma@example.com",
-  "first_name": "Rahul",
-  "last_name": "Verma",
-  "country": "IN",
-  "city": "Pune",
-  "consent_email": false,
-  "consent_sms": false,
-  "created_at": "2026-11-18T10:30:00Z",
-  "updated_at": "2026-11-18T11:45:00Z"
-}
-```
+### `GET /api/v1/customers/analytics/rfm?min_spend=&segment=&limit=50`
+Computes Recency, Frequency, and Monetary metrics via SQL CTEs (`rfm_base` -> `rfm_labeled`) so `min_spend` and `segment` filtering happen prior to `LIMIT` while `total_customers`, `cohort_breakdown`, and `total_revenue` remain accurate across the full filtered cohort.
 
 ---
 
-## 3. Behavioral Event Endpoints
+## 3. Behavioral Event Ingestion (Sync Outbox & Kafka-First Async)
 
 ### `POST /api/v1/events`
-Logs a discrete customer behavioral action (`VIEW_PRODUCT`, `ADD_TO_CART`, `PURCHASE`).
-Supports idempotent ingestion via `event_key`.
+Ingests `VIEW_PRODUCT`, `ADD_TO_CART`, `PURCHASE`, and `EMAIL_OPEN` (accepting `email_open` -> `EMAIL_OPEN`, rejecting future timestamps `> 60s` with `422`):
+- Checks Redis fast-path idempotency (`event:idem:<event_key>`, TTL 24h) when `REDIS_ENABLED=True`.
+- Enforces global uniqueness across PostgreSQL partitions via `event_dedup_keys` (`201 Created` on new event, `200 OK` on identical retry including normalized UTC timestamp, `409 Conflict` on payload/timestamp mismatch).
+- Atomically writes a Pinot-ready JSON envelope to `outbox_events` (`cdp.events.raw`) inside the same DB transaction.
 
-- **Request Body:**
-```json
-{
-  "event_key": "evt_purchase_9821",
-  "customer_id": 101,
-  "event_type": "PURCHASE",
-  "event_timestamp": "2026-11-18T11:15:00Z",
-  "monetary_value": 175.50,
-  "event_payload": {
-    "order_id": "ORD-9821",
-    "category": "Electronics",
-    "item_count": 2,
-    "device": "mobile"
-  }
-}
-```
-
-- **Response (201 Created for new, 200 OK for idempotent duplicate):**
-```json
-{
-  "id": 5001,
-  "event_key": "evt_purchase_9821",
-  "customer_id": 101,
-  "event_type": "PURCHASE",
-  "event_timestamp": "2026-11-18T11:15:00Z",
-  "monetary_value": 175.50,
-  "event_payload": {
-    "order_id": "ORD-9821",
-    "category": "Electronics",
-    "item_count": 2,
-    "device": "mobile"
-  },
-  "created_at": "2026-11-18T11:15:02Z"
-}
-```
-
-- **Conflict Response (409 Conflict):**
-Returned when an existing `event_key` is reused with a different payload.
-```json
-{
-  "detail": "Idempotency conflict: event_key 'evt_purchase_9821' was previously ingested with a different payload."
-}
-```
-
----
+### `POST /api/v1/events/async`
+Kafka-first high-throughput ingestion (`202 Accepted` with `{"status": "queued", "event_key": "...", "topic": "cdp.events.raw"}`) without hitting PostgreSQL synchronously. Checks Redis fast-path idempotency before producing keyed by `str(customer_id)`. Returns `503 Service Unavailable` when `KAFKA_ENABLED=False`.
 
 ### `GET /api/v1/customers/{customer_id}/events?limit=100&offset=0`
-Fetches behavioral interactions for a specific customer in reverse chronological order.
-
-- **Response (200 OK):**
-```json
-[
-  {
-    "id": 5001,
-    "event_key": "evt_purchase_9821",
-    "customer_id": 101,
-    "event_type": "PURCHASE",
-    "event_timestamp": "2026-11-18T11:15:00Z",
-    "monetary_value": 175.50,
-    "event_payload": {
-      "order_id": "ORD-9821",
-      "category": "Electronics"
-    },
-    "created_at": "2026-11-18T11:15:02Z"
-  }
-]
-```
+Returns customer activity history in reverse chronological order.
 
 ---
 
-## 4. Audience Segmentation Endpoints
+## 4. Operational Audience Segmentation (PostgreSQL + Redis Cache-Aside)
 
-### `POST /api/v1/segments/preview`
-Evaluates multi-condition dynamic audience rules using database-level `EXISTS` and `NOT EXISTS` subqueries.
-
-- **Request Body:**
-```json
-{
-  "city": "Bengaluru",
-  "product_category": "Electronics",
-  "activity_days": 30,
-  "exclude_purchase_days": 14,
-  "require_marketing_consent": true
-}
-```
-
-- **Response (200 OK):**
-```json
-{
-  "matching_count": 1420,
-  "sample_customers": [
-    {
-      "id": 101,
-      "email": "rahul.verma@example.com",
-      "first_name": "Rahul",
-      "last_name": "Verma",
-      "city": "Bengaluru",
-      "country": "IN",
-      "consent_email": true
-    }
-  ],
-  "applied_filters": {
-    "city": "Bengaluru",
-    "product_category": "Electronics",
-    "activity_days": 30,
-    "exclude_purchase_days": 14,
-    "require_marketing_consent": true
-  }
-}
-```
+### `POST /api/v1/segments/preview?bypass_cache=false`
+Evaluates relational `EXISTS` (activity) + `NOT EXISTS` (recent purchase suppression) predicates with case-insensitive city and category (`LOWER(event_payload->>'category')`) matching.
+- Sets HTTP response headers `X-Cache: HIT|MISS|BYPASS` and `X-Query-Time-Ms`.
+- Returns `matching_count`, `sample_customers` (including `buy_score`, `churn_risk`, `scores_updated_at`), and `applied_filters`.
 
 ---
 
-## 5. Campaign Management Endpoints
+## 5. Campaign Materialization (Sync & Background Async)
 
 ### `POST /api/v1/campaigns`
-Creates a marketing campaign and atomically materializes its qualified audience into `campaign_audience` inside a single ACID database transaction.
+Creates an `active` campaign and materializes all matching customer IDs server-side via `INSERT INTO campaign_audience SELECT ...` (`201 Created`) inside a single ACID transaction.
 
-- **Request Body:**
-```json
-{
-  "name": "Diwali VIP Electronics Shoppers",
-  "description": "High-value shoppers in Bengaluru who viewed Electronics recently",
-  "segment_rules": {
-    "city": "Bengaluru",
-    "product_category": "Electronics",
-    "activity_days": 30,
-    "exclude_purchase_days": 14,
-    "require_marketing_consent": true
-  }
-}
-```
+### `POST /api/v1/campaigns/async`
+Queues a campaign immediately (`202 Accepted`, `status: "queued"`) and runs server-side materialization in a FastAPI `BackgroundTask` using its own isolated session (`queued -> active` or `failed`).
 
-- **Response (201 Created):**
-```json
-{
-  "id": 5,
-  "name": "Diwali VIP Electronics Shoppers",
-  "description": "High-value shoppers in Bengaluru who viewed Electronics recently",
-  "status": "active",
-  "segment_rules": {
-    "city": "Bengaluru",
-    "product_category": "Electronics",
-    "activity_days": 30,
-    "exclude_purchase_days": 14,
-    "require_marketing_consent": true
-  },
-  "audience_count": 1420,
-  "created_at": "2026-11-18T11:30:00Z",
-  "updated_at": "2026-11-18T11:30:00Z"
-}
-```
+### `GET /api/v1/campaigns/{campaign_id}`
+Polls campaign status (`queued`, `active`, `failed`, etc.) and materialized `audience_count`.
+
+### `GET /api/v1/campaigns/{campaign_id}/audience?limit=50&offset=0&after_id=`
+Retrieves paginated materialized audience members supporting keyset cursor (`after_id` + `next_cursor`) and `offset` pagination.
 
 ---
 
-### `GET /api/v1/campaigns/{campaign_id}/audience?limit=50&offset=0`
-Retrieves paginated materialized audience members for an active campaign.
+## 6. Real-Time OLAP (Pinot) & Historical Warehouse Endpoints
 
-- **Response (200 OK):**
-```json
-{
-  "campaign_id": 5,
-  "campaign_name": "Diwali VIP Electronics Shoppers",
-  "total_audience_count": 1420,
-  "limit": 50,
-  "offset": 0,
-  "members": [
-    {
-      "customer_id": 101,
-      "email": "rahul.verma@example.com",
-      "first_name": "Rahul",
-      "last_name": "Verma",
-      "city": "Bengaluru",
-      "country": "IN",
-      "matched_at": "2026-11-18T11:35:00Z",
-      "status": "qualified"
-    }
-  ]
-}
-```
+### `POST /api/v1/analytics/realtime/audience-count`
+Queries Apache Pinot `events_realtime` via `DISTINCTCOUNTTHETASKETCH(customer_id, '', ..., 'SET_DIFF($1, $2)')` and Star-Tree aggregation. Returns `estimated_audience`, `matching_events`, `engine`, `algorithm`, `pinot_time_used_ms`, `num_docs_scanned`, and `num_entries_scanned_in_filter`.
 
-### `POST /api/v1/campaigns`
-Creates a marketing campaign with dynamic audience targeting rules.
+### `GET /api/v1/analytics/realtime/funnel?category=&window_minutes=60`
+Queries live `VIEW_PRODUCT -> ADD_TO_CART -> PURCHASE` counts, conversion rates, and `ingestion_lag_ms` from Apache Pinot.
 
-- **Request Body:**
-```json
-{
-  "name": "Diwali VIP Electronics Shoppers",
-  "description": "High-value shoppers in India who purchased electronics recently",
-  "segment_rules": {
-    "country": "IN",
-    "channel": "email",
-    "event_filters": {
-      "event_type": "purchase",
-      "min_total_spend": 150.00,
-      "days_window": 30
-    }
-  }
-}
-```
+### `POST /api/v1/analytics/warehouse/run-batch-scoring?emit_outbox=false`
+Runs the 3-stage Warehouse ETL (`Postgres -> ZSTD Parquet/Snowflake -> DuckDB/Snowflake ML scoring -> bulk_update_mappings Reverse-ETL`).
 
-- **Response (201 Created):**
-```json
-{
-  "id": 5,
-  "name": "Diwali VIP Electronics Shoppers",
-  "description": "High-value shoppers in India who purchased electronics recently",
-  "status": "draft",
-  "segment_rules": {
-    "country": "IN",
-    "channel": "email",
-    "event_filters": {
-      "event_type": "purchase",
-      "min_total_spend": 150.00,
-      "days_window": 30
-    }
-  },
-  "created_at": "2026-11-18T11:30:00Z",
-  "updated_at": "2026-11-18T11:30:00Z"
-}
-```
-
----
-
-### `POST /api/v1/campaigns/{id}/evaluate`
-Triggers the segmentation engine to query matching customers and materialize the audience into `campaign_audience`.
-
-- **Response (200 OK):**
-```json
-{
-  "campaign_id": 5,
-  "status": "completed",
-  "qualified_count": 1420,
-  "evaluated_at": "2026-11-18T11:35:00Z"
-}
-```
-
----
-
-### `GET /api/v1/campaigns/{id}/audience?limit=50&offset=0`
-Fetches paginated members of the campaign audience.
-
-- **Response (200 OK):**
-```json
-{
-  "campaign_id": 5,
-  "total_count": 1420,
-  "limit": 50,
-  "offset": 0,
-  "customers": [
-    {
-      "customer_id": 101,
-      "email": "rahul.verma@example.com",
-      "first_name": "Rahul",
-      "matched_at": "2026-11-18T11:35:00Z",
-      "status": "qualified"
-    }
-  ]
-}
-```
+### `GET /api/v1/analytics/warehouse/status`
+Returns `warehouse_mode`, `partition_count`, `total_archived_rows`, `raw_bytes`, `parquet_bytes`, `compression_multiplier`, `last_scored_at`, and `last_customers_scored`.

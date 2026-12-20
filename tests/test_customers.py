@@ -1,3 +1,4 @@
+from datetime import datetime, timezone, timedelta
 from fastapi.testclient import TestClient
 from fastapi import status
 
@@ -167,3 +168,107 @@ def test_update_customer_profile(client: TestClient):
     # Unmodified fields persist
     assert updated["last_name"] == "Name"
     assert updated["email"] == "update.test@example.com"
+
+
+def test_consent_revocation_cascades_to_campaign_audience(client: TestClient):
+    """Verifies that flipping consent_email True -> False atomically suppresses qualified campaign audiences."""
+    now = datetime.now(timezone.utc)
+    cust_res = client.post(
+        "/api/v1/customers",
+        json={
+            "email": "revoke.cascade@example.com",
+            "first_name": "Consent",
+            "last_name": "Cascade",
+            "country": "IN",
+            "city": "Bengaluru",
+            "consent_email": True,
+        },
+    )
+    assert cust_res.status_code == status.HTTP_201_CREATED
+    cust_id = cust_res.json()["id"]
+
+    client.post(
+        "/api/v1/events",
+        json={
+            "event_key": f"evt_revoke_{cust_id}",
+            "customer_id": cust_id,
+            "event_type": "VIEW_PRODUCT",
+            "event_timestamp": (now - timedelta(days=1)).isoformat(),
+            "event_payload": {"category": "Wearables"},
+        },
+    )
+
+    camp_res = client.post(
+        "/api/v1/campaigns",
+        json={
+            "name": "Wearables Launch",
+            "segment_rules": {
+                "city": "Bengaluru",
+                "product_category": "Wearables",
+                "activity_days": 7,
+                "require_marketing_consent": True,
+            },
+        },
+    )
+    assert camp_res.status_code == status.HTTP_201_CREATED
+    campaign_id = camp_res.json()["id"]
+    assert camp_res.json()["audience_count"] == 1
+
+    # Confirm initial status is 'qualified'
+    before_aud = client.get(f"/api/v1/campaigns/{campaign_id}/audience").json()
+    assert before_aud["members"][0]["status"] == "qualified"
+
+    # Revoke consent_email
+    patch_res = client.patch(
+        f"/api/v1/customers/{cust_id}",
+        json={"consent_email": False},
+    )
+    assert patch_res.status_code == status.HTTP_200_OK
+    assert patch_res.json()["consent_email"] is False
+
+    # Verify campaign_audience row transitioned atomically to 'suppressed'
+    after_aud = client.get(f"/api/v1/campaigns/{campaign_id}/audience").json()
+    assert after_aud["members"][0]["status"] == "suppressed"
+
+
+def test_list_customers_cursor_and_offset_pagination(client: TestClient):
+    """Verifies GET /api/v1/customers supports cursor (after_id), offset, and returns Reverse-ETL score fields."""
+    created_ids = []
+    for i in range(5):
+        res = client.post(
+            "/api/v1/customers",
+            json={
+                "email": f"list.cust.{i}@example.com",
+                "first_name": f"First{i}",
+                "last_name": "List",
+                "country": "IN",
+                "city": "Pune",
+                "consent_email": True,
+            },
+        )
+        assert res.status_code == status.HTTP_201_CREATED
+        body = res.json()
+        assert "buy_score" in body
+        assert "churn_risk" in body
+        assert "scores_updated_at" in body
+        created_ids.append(body["id"])
+
+    # Page 1
+    p1 = client.get("/api/v1/customers?limit=2").json()
+    assert p1["total_count"] == 5
+    assert [c["id"] for c in p1["customers"]] == created_ids[0:2]
+    assert p1["next_cursor"] == created_ids[1]
+
+    # Page 2 via cursor
+    p2 = client.get(f"/api/v1/customers?limit=2&after_id={p1['next_cursor']}").json()
+    assert [c["id"] for c in p2["customers"]] == created_ids[2:4]
+    assert p2["next_cursor"] == created_ids[3]
+
+    # Page 3 via cursor (final)
+    p3 = client.get(f"/api/v1/customers?limit=2&after_id={p2['next_cursor']}").json()
+    assert [c["id"] for c in p3["customers"]] == created_ids[4:5]
+    assert p3["next_cursor"] is None
+
+    # Offset pagination
+    off = client.get("/api/v1/customers?limit=2&offset=2").json()
+    assert [c["id"] for c in off["customers"]] == created_ids[2:4]

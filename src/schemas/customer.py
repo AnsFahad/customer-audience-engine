@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Optional
+from decimal import Decimal
+from typing import Optional, List
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
@@ -27,7 +28,20 @@ class CustomerUpdate(BaseModel):
 class CustomerResponse(CustomerBase):
     id: int
     email: str
+    buy_score: Decimal = Field(default=Decimal("0.0000"))
+    churn_risk: Decimal = Field(default=Decimal("0.0000"))
+    scores_updated_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CustomerListResponse(BaseModel):
+    """Paginated response containing customer profiles."""
+
+    total_count: int
+    limit: int
+    offset: int
+    next_cursor: Optional[int] = None
+    customers: List[CustomerResponse]

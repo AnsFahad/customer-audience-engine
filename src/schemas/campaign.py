@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from pydantic import BaseModel, Field, ConfigDict
 from src.schemas.segment import SegmentPreviewRequest
 
@@ -53,4 +53,21 @@ class CampaignAudienceListResponse(BaseModel):
     total_audience_count: int
     limit: int
     offset: int
+    next_cursor: Optional[int] = None
     members: List[CampaignAudienceMemberResponse]
+
+
+class CampaignListResponse(BaseModel):
+    """Paginated list of campaigns ordered newest first."""
+
+    total_count: int
+    limit: int
+    offset: int
+    next_cursor: Optional[int] = None
+    campaigns: List[CampaignResponse]
+
+
+class CampaignStatusUpdate(BaseModel):
+    """Mutable campaign status transition (pause/resume)."""
+
+    status: Literal["active", "paused"]

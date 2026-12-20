@@ -4,7 +4,7 @@ import sys
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from src.core.database import SessionLocal
-from src.models import Customer, Event, Campaign, CampaignAudience
+from src.models import Customer, Event, EventDedupKey, Campaign, CampaignAudience
 from src.core.logging import logger
 
 
@@ -87,7 +87,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_rahul_001",
                 customer_id=c_rahul.id,
-                event_type="page_view",
+                event_type="VIEW_PRODUCT",
                 event_timestamp=now - timedelta(days=18),
                 monetary_value=Decimal("0.00"),
                 event_payload={"category": "Electronics", "device": "mobile"},
@@ -95,7 +95,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_rahul_002",
                 customer_id=c_rahul.id,
-                event_type="purchase",
+                event_type="PURCHASE",
                 event_timestamp=now - timedelta(days=14),
                 monetary_value=Decimal("90.00"),
                 event_payload={"order_id": "ORD-101", "category": "Electronics"},
@@ -103,7 +103,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_rahul_003",
                 customer_id=c_rahul.id,
-                event_type="purchase",
+                event_type="PURCHASE",
                 event_timestamp=now - timedelta(days=6),
                 monetary_value=Decimal("85.50"),
                 event_payload={"order_id": "ORD-102", "category": "Electronics"},
@@ -111,7 +111,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_rahul_004",
                 customer_id=c_rahul.id,
-                event_type="cart_abandoned",
+                event_type="ADD_TO_CART",
                 event_timestamp=now - timedelta(days=1),
                 monetary_value=Decimal("0.00"),
                 event_payload={"sku": "HEADPHONE-Z"},
@@ -120,7 +120,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_priya_001",
                 customer_id=c_priya.id,
-                event_type="purchase",
+                event_type="PURCHASE",
                 event_timestamp=now - timedelta(days=5),
                 monetary_value=Decimal("320.00"),
                 event_payload={"order_id": "ORD-201", "category": "Fashion"},
@@ -129,7 +129,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_john_001",
                 customer_id=c_john.id,
-                event_type="purchase",
+                event_type="PURCHASE",
                 event_timestamp=now - timedelta(days=8),
                 monetary_value=Decimal("45.00"),
                 event_payload={"order_id": "ORD-301", "category": "Books"},
@@ -138,7 +138,7 @@ def seed_database():
             Event(
                 event_key="evt_seed_sarah_001",
                 customer_id=c_sarah.id,
-                event_type="purchase",
+                event_type="PURCHASE",
                 event_timestamp=now - timedelta(days=10),
                 monetary_value=Decimal("250.00"),
                 event_payload={"order_id": "ORD-401", "category": "Home"},
@@ -147,13 +147,26 @@ def seed_database():
             Event(
                 event_key="evt_seed_amit_001",
                 customer_id=c_amit.id,
-                event_type="purchase",
+                event_type="PURCHASE",
                 event_timestamp=now - timedelta(days=3),
                 monetary_value=Decimal("210.00"),
                 event_payload={"order_id": "ORD-501", "category": "Electronics"},
             ),
         ]
         session.add_all(events)
+        session.flush()
+
+        session.add_all(
+            [
+                EventDedupKey(
+                    event_key=evt.event_key,
+                    event_id=evt.id,
+                    event_timestamp=evt.event_timestamp,
+                    created_at=evt.created_at,
+                )
+                for evt in events
+            ]
+        )
 
         logger.info("Seeding marketing campaigns...")
         campaigns = [
@@ -165,7 +178,7 @@ def seed_database():
                     "country": "IN",
                     "channel": "email",
                     "event_filters": {
-                        "event_type": "purchase",
+                        "event_type": "PURCHASE",
                         "min_total_spend": 150.00,
                         "days_window": 30,
                     },
@@ -179,7 +192,7 @@ def seed_database():
                     "country": "US",
                     "channel": "email",
                     "event_filters": {
-                        "event_type": "purchase",
+                        "event_type": "PURCHASE",
                         "min_total_spend": 200.00,
                         "days_window": 60,
                     },

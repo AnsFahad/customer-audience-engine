@@ -1,5 +1,10 @@
-from src.schemas.customer import CustomerCreate, CustomerUpdate, CustomerResponse
-from src.schemas.event import EventCreate, EventResponse
+from src.schemas.customer import (
+    CustomerCreate,
+    CustomerUpdate,
+    CustomerResponse,
+    CustomerListResponse,
+)
+from src.schemas.event import EventCreate, EventResponse, EventQueuedResponse
 from src.schemas.segment import (
     SegmentPreviewRequest,
     SegmentPreviewResponse,
@@ -17,8 +22,10 @@ __all__ = [
     "CustomerCreate",
     "CustomerUpdate",
     "CustomerResponse",
+    "CustomerListResponse",
     "EventCreate",
     "EventResponse",
+    "EventQueuedResponse",
     "SegmentPreviewRequest",
     "SegmentPreviewResponse",
     "SegmentFilterSummary",

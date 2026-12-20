@@ -1,0 +1,48 @@
+{
+  "schemaName": "events_realtime",
+  "enableColumnBasedNullHandling": true,
+  "dimensionFieldSpecs": [
+    {
+      "name": "event_key",
+      "dataType": "STRING"
+    },
+    {
+      "name": "customer_id",
+      "dataType": "LONG"
+    },
+    {
+      "name": "event_type",
+      "dataType": "STRING"
+    },
+    {
+      "name": "category",
+      "dataType": "STRING",
+      "defaultNullValue": ""
+    },
+    {
+      "name": "city",
+      "dataType": "STRING",
+      "defaultNullValue": ""
+    },
+    {
+      "name": "event_payload_json",
+      "dataType": "STRING",
+      "defaultNullValue": "{}"
+    }
+  ],
+  "metricFieldSpecs": [
+    {
+      "name": "monetary_value",
+      "dataType": "DOUBLE",
+      "defaultNullValue": 0.0
+    }
+  ],
+  "dateTimeFieldSpecs": [
+    {
+      "name": "event_timestamp_ms",
+      "dataType": "LONG",
+      "format": "1:MILLISECONDS:EPOCH",
+      "granularity": "1:MILLISECONDS"
+    }
+  ]
+}

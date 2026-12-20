@@ -200,9 +200,9 @@ def test_database_failure_during_audience_insertion_triggers_rollback(client: Te
         },
     }
 
-    # Simulate database crash during bulk_insert_audience
+    # Simulate database crash during materialize_audience_from_select
     with patch(
-        "src.repositories.campaign_repository.CampaignRepository.bulk_insert_audience",
+        "src.repositories.campaign_repository.CampaignRepository.materialize_audience_from_select",
         side_effect=RuntimeError("Simulated disk I/O failure during audience insertion"),
     ):
         import pytest
@@ -229,7 +229,7 @@ def test_transaction_rollback_guarantee(client: TestClient, db_session: Session)
 
     # Simulate segmentation evaluation failure
     with patch(
-        "src.repositories.segment_repository.SegmentRepository.get_matching_customer_ids",
+        "src.repositories.segment_repository.SegmentRepository._build_segment_conditions",
         side_effect=Exception("Simulated SQL engine timeout"),
     ):
         import pytest
@@ -239,3 +239,130 @@ def test_transaction_rollback_guarantee(client: TestClient, db_session: Session)
     # Verify neither campaign nor audience exists
     campaign_stmt = select(Campaign).where(Campaign.name == "Atomicity Check Campaign")
     assert db_session.execute(campaign_stmt).scalar_one_or_none() is None
+
+
+def test_async_campaign_creation_and_status_polling(client: TestClient):
+    """Verifies POST /campaigns/async returns 202 queued and background task materializes to active."""
+    cid = _setup_campaign_test_data(client)
+
+    payload = {
+        "name": "Async Gaming Campaign",
+        "description": "Background materialized cohort",
+        "segment_rules": {
+            "city": "Bengaluru",
+            "product_category": "Gaming",
+            "activity_days": 14,
+            "require_marketing_consent": True,
+        },
+    }
+
+    async_res = client.post("/api/v1/campaigns/async", json=payload)
+    assert async_res.status_code == status.HTTP_202_ACCEPTED
+    queued_data = async_res.json()
+    assert queued_data["status"] == "queued"
+    assert queued_data["audience_count"] == 0
+    campaign_id = queued_data["id"]
+
+    # Poll campaign status after BackgroundTask executes
+    status_res = client.get(f"/api/v1/campaigns/{campaign_id}")
+    assert status_res.status_code == status.HTTP_200_OK
+    active_data = status_res.json()
+    assert active_data["status"] == "active"
+    assert active_data["audience_count"] == 1
+
+    # Verify audience membership exists
+    aud_res = client.get(f"/api/v1/campaigns/{campaign_id}/audience")
+    assert aud_res.status_code == status.HTTP_200_OK
+    assert aud_res.json()["members"][0]["customer_id"] == cid
+
+    # Verify missing campaign status returns 404
+    missing_res = client.get("/api/v1/campaigns/999999")
+    assert missing_res.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_async_campaign_failure_transitions_to_failed(client: TestClient):
+    """Verifies that a background materialization error marks the queued campaign as failed."""
+    _setup_campaign_test_data(client)
+    payload = {
+        "name": "Async Failing Campaign",
+        "segment_rules": {
+            "product_category": "Gaming",
+            "activity_days": 14,
+        },
+    }
+
+    with patch(
+        "src.repositories.campaign_repository.CampaignRepository.materialize_audience_from_select",
+        side_effect=RuntimeError("Simulated async crash"),
+    ):
+        async_res = client.post("/api/v1/campaigns/async", json=payload)
+        assert async_res.status_code == status.HTTP_202_ACCEPTED
+        campaign_id = async_res.json()["id"]
+
+    status_res = client.get(f"/api/v1/campaigns/{campaign_id}")
+    assert status_res.status_code == status.HTTP_200_OK
+    assert status_res.json()["status"] == "failed"
+    assert status_res.json()["audience_count"] == 0
+
+
+def test_campaign_audience_cursor_pagination(client: TestClient):
+    """Verifies keyset cursor pagination (after_id + next_cursor) on /campaigns/{id}/audience."""
+    now = datetime.now(timezone.utc)
+    created_ids = []
+    for i in range(5):
+        c_res = client.post(
+            "/api/v1/customers",
+            json={
+                "email": f"cursor.aud.{i}@example.com",
+                "first_name": f"User{i}",
+                "last_name": "Cursor",
+                "country": "IN",
+                "city": "Bengaluru",
+                "consent_email": True,
+            },
+        )
+        cid = c_res.json()["id"]
+        created_ids.append(cid)
+        client.post(
+            "/api/v1/events",
+            json={
+                "event_key": f"evt_cursor_{cid}",
+                "customer_id": cid,
+                "event_type": "VIEW_PRODUCT",
+                "event_timestamp": (now - timedelta(days=1)).isoformat(),
+                "event_payload": {"category": "Audio"},
+            },
+        )
+
+    camp_res = client.post(
+        "/api/v1/campaigns",
+        json={
+            "name": "Cursor Audience Campaign",
+            "segment_rules": {
+                "product_category": "Audio",
+                "activity_days": 14,
+                "require_marketing_consent": True,
+            },
+        },
+    )
+    campaign_id = camp_res.json()["id"]
+
+    # Page 1
+    p1 = client.get(f"/api/v1/campaigns/{campaign_id}/audience?limit=2").json()
+    assert p1["total_audience_count"] == 5
+    assert [m["customer_id"] for m in p1["members"]] == created_ids[0:2]
+    assert p1["next_cursor"] == created_ids[1]
+
+    # Page 2 via after_id
+    p2 = client.get(
+        f"/api/v1/campaigns/{campaign_id}/audience?limit=2&after_id={p1['next_cursor']}"
+    ).json()
+    assert [m["customer_id"] for m in p2["members"]] == created_ids[2:4]
+    assert p2["next_cursor"] == created_ids[3]
+
+    # Page 3 via after_id (final page)
+    p3 = client.get(
+        f"/api/v1/campaigns/{campaign_id}/audience?limit=2&after_id={p2['next_cursor']}"
+    ).json()
+    assert [m["customer_id"] for m in p3["members"]] == created_ids[4:5]
+    assert p3["next_cursor"] is None

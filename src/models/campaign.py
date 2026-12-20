@@ -40,7 +40,7 @@ class Campaign(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('draft', 'active', 'paused', 'completed')",
+            "status IN ('draft', 'queued', 'active', 'paused', 'completed', 'failed')",
             name="chk_campaigns_status",
         ),
     )

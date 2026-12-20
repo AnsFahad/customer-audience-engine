@@ -126,7 +126,9 @@ LIMIT 20;
 
 ---
 
-## 4. Measured Indexing & Query Performance (Empirical Benchmark)
+## 4. Historical V1 Indexing Benchmark Snapshot
+
+> **Note:** The figures below capture the V1 single-node relational baseline (`5,000` customers / `50,000` events). For current multi-tier PostgreSQL 16 (`100k` / `1M` rows), Redis 7, Apache Pinot, and `11M`-row DuckDB/Parquet benchmarks, see [docs/benchmark-report.md](./benchmark-report.md) and [README.md](../README.md).
 
 ### Benchmark Setup
 - **Dataset:** 5,000 synthetic customers, 50,000 behavioral events (55,000 rows).

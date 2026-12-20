@@ -15,7 +15,6 @@ class Event(Base):
     id: Mapped[int] = mapped_column(BigIntID, primary_key=True, autoincrement=True)
     event_key: Mapped[str] = mapped_column(
         String(100),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -47,7 +46,7 @@ class Event(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "event_type IN ('VIEW_PRODUCT', 'ADD_TO_CART', 'PURCHASE', 'page_view', 'product_view', 'cart_abandoned', 'purchase', 'email_open')",
+            "event_type IN ('VIEW_PRODUCT', 'ADD_TO_CART', 'PURCHASE', 'EMAIL_OPEN', 'page_view', 'product_view', 'cart_abandoned', 'purchase', 'email_open')",
             name="chk_events_valid_type",
         ),
         CheckConstraint("monetary_value >= 0", name="chk_events_monetary_positive"),

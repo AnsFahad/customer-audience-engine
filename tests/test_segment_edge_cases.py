@@ -33,12 +33,12 @@ def test_segment_case_insensitive_and_whitespace_category(client: TestClient):
         },
     )
 
-    # Query with category having leading/trailing spaces and city in lowercase
+    # Query with category having leading/trailing spaces, mixed case, and city in lowercase
     response = client.post(
         "/api/v1/segments/preview",
         json={
             "city": "  bengaluru  ",
-            "product_category": "  Apparel  ",
+            "product_category": "  aPpArEl  ",
             "activity_days": 10,
             "require_marketing_consent": True,
         },

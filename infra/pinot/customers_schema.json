@@ -1,0 +1,53 @@
+{
+  "schemaName": "customers_realtime",
+  "enableColumnBasedNullHandling": true,
+  "primaryKeyColumns": [
+    "customer_id"
+  ],
+  "dimensionFieldSpecs": [
+    {
+      "name": "customer_id",
+      "dataType": "LONG"
+    },
+    {
+      "name": "city",
+      "dataType": "STRING",
+      "defaultNullValue": ""
+    },
+    {
+      "name": "country",
+      "dataType": "STRING",
+      "defaultNullValue": ""
+    },
+    {
+      "name": "consent_email",
+      "dataType": "BOOLEAN",
+      "defaultNullValue": false
+    },
+    {
+      "name": "consent_sms",
+      "dataType": "BOOLEAN",
+      "defaultNullValue": false
+    }
+  ],
+  "metricFieldSpecs": [
+    {
+      "name": "buy_score",
+      "dataType": "DOUBLE",
+      "defaultNullValue": 0.0
+    },
+    {
+      "name": "churn_risk",
+      "dataType": "DOUBLE",
+      "defaultNullValue": 0.0
+    }
+  ],
+  "dateTimeFieldSpecs": [
+    {
+      "name": "updated_at_ms",
+      "dataType": "LONG",
+      "format": "1:MILLISECONDS:EPOCH",
+      "granularity": "1:MILLISECONDS"
+    }
+  ]
+}

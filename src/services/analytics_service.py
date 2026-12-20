@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Optional, List, Dict
+from typing import Optional, List
 from sqlalchemy.orm import Session
 from src.repositories.customer_repository import CustomerRepository
 from src.schemas.analytics import CustomerRFMMetrics, RFMAnalyticsResponse
@@ -20,29 +20,24 @@ class AnalyticsService:
     ) -> RFMAnalyticsResponse:
         """
         Calculates Recency, Frequency, and Monetary scores for customer cohort analysis.
-        Categorizes profiles into actionable marketing personas.
+        Filters apply in SQL prior to LIMIT so cohort counts, revenue, and filtered rows stay accurate.
         """
-        rows = self.customer_repo.get_rfm_aggregation_data(limit=limit)
+        rows, cohort_counts, total_revenue, total_customers = (
+            self.customer_repo.get_rfm_aggregation_data(
+                min_spend=min_spend,
+                segment_filter=segment_filter,
+                limit=limit,
+            )
+        )
         now = datetime.now(timezone.utc)
 
         customer_metrics: List[CustomerRFMMetrics] = []
-        cohort_counts: Dict[str, int] = {
-            "Champion": 0,
-            "Recent Buyer": 0,
-            "At Risk": 0,
-            "Engaged Prospect": 0,
-            "New Lead": 0,
-            "Dormant": 0,
-        }
-        total_revenue = 0.0
-
         for row in rows:
             total_events = int(row.total_events or 0)
             total_spend = float(row.total_spend or 0.0)
             last_active_at = row.last_active_at
             last_purchase_at = row.last_purchase_at
 
-            # Calculate Recency in days
             recency_days: Optional[int] = None
             if last_active_at:
                 if last_active_at.tzinfo is None:
@@ -50,38 +45,8 @@ class AnalyticsService:
                 delta = now - last_active_at
                 recency_days = max(0, delta.days)
 
-            # Assign Persona Segment
-            if total_spend >= 100.0:
-                if recency_days is not None and recency_days <= 30:
-                    label = "Champion"
-                else:
-                    label = "At Risk"
-            elif total_spend > 0.0:
-                if recency_days is not None and recency_days <= 30:
-                    label = "Recent Buyer"
-                else:
-                    label = "At Risk"
-            elif total_events >= 2:
-                if recency_days is not None and recency_days <= 30:
-                    label = "Engaged Prospect"
-                else:
-                    label = "Dormant"
-            elif total_events == 1:
-                if recency_days is not None and recency_days <= 30:
-                    label = "New Lead"
-                else:
-                    label = "Dormant"
-            else:
-                label = "Dormant"
-
-            cohort_counts[label] = cohort_counts.get(label, 0) + 1
-            total_revenue += total_spend
-
-            # Optional Filtering
-            if min_spend is not None and total_spend < min_spend:
-                continue
-            if segment_filter and label.lower() != segment_filter.lower():
-                continue
+            if last_purchase_at and last_purchase_at.tzinfo is None:
+                last_purchase_at = last_purchase_at.replace(tzinfo=timezone.utc)
 
             customer_metrics.append(
                 CustomerRFMMetrics(
@@ -96,13 +61,13 @@ class AnalyticsService:
                     last_active_at=last_active_at,
                     recency_days=recency_days,
                     last_purchase_at=last_purchase_at,
-                    segment_label=label,
+                    segment_label=row.segment_label,
                 )
             )
 
         return RFMAnalyticsResponse(
-            total_customers=len(customer_metrics),
+            total_customers=total_customers,
             cohort_breakdown=cohort_counts,
-            total_revenue=round(total_revenue, 2),
+            total_revenue=total_revenue,
             customers=customer_metrics,
         )

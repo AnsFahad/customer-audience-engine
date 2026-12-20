@@ -1,3 +1,4 @@
+import os
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 from alembic import context
@@ -16,9 +17,15 @@ if config.config_file_name is not None:
 # Set model's MetaData object for 'autogenerate' support
 target_metadata = Base.metadata
 
-# Inject database URL from pydantic settings
+# Inject direct database URL so migrations bypass PgBouncer transaction pooling
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+migration_url = (
+    settings.DATABASE_URL
+    if settings.DATABASE_URL.startswith("sqlite")
+    and not os.getenv("DIRECT_DATABASE_URL")
+    else (settings.DIRECT_DATABASE_URL or settings.DATABASE_URL)
+)
+config.set_main_option("sqlalchemy.url", migration_url)
 
 
 def run_migrations_offline() -> None:

@@ -48,7 +48,7 @@ def verify():
             WHERE 
                 c.country = 'IN'
                 AND c.consent_email = 1
-                AND e.event_type = 'purchase'
+                AND UPPER(e.event_type) = 'PURCHASE'
             GROUP BY c.id, c.email, c.first_name, c.country, c.consent_email
             HAVING SUM(e.monetary_value) >= 150.00
         """)

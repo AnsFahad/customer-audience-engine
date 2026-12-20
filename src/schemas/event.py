@@ -4,7 +4,17 @@ from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
-ALLOWED_EVENT_TYPES = {"VIEW_PRODUCT", "ADD_TO_CART", "PURCHASE", "page_view", "product_view", "cart_abandoned", "purchase", "email_open"}
+ALLOWED_EVENT_TYPES = {
+    "VIEW_PRODUCT",
+    "ADD_TO_CART",
+    "PURCHASE",
+    "EMAIL_OPEN",
+    "page_view",
+    "product_view",
+    "cart_abandoned",
+    "purchase",
+    "email_open",
+}
 
 
 class EventCreate(BaseModel):
@@ -17,7 +27,10 @@ class EventCreate(BaseModel):
         description="Unique client-provided idempotency key for this event",
     )
     customer_id: int = Field(..., gt=0, description="Target customer ID")
-    event_type: str = Field(..., description="Action: VIEW_PRODUCT, ADD_TO_CART, PURCHASE")
+    event_type: str = Field(
+        ...,
+        description="Action: VIEW_PRODUCT, ADD_TO_CART, PURCHASE, EMAIL_OPEN",
+    )
     event_timestamp: datetime = Field(
         ...,
         description="UTC timestamp when the interaction took place",
@@ -44,11 +57,12 @@ class EventCreate(BaseModel):
             "page_view": "VIEW_PRODUCT",
             "product_view": "VIEW_PRODUCT",
             "cart_abandoned": "ADD_TO_CART",
+            "email_open": "EMAIL_OPEN",
         }
         normalized = mapping.get(clean.lower(), clean.upper())
-        if normalized not in {"VIEW_PRODUCT", "ADD_TO_CART", "PURCHASE"}:
+        if normalized not in {"VIEW_PRODUCT", "ADD_TO_CART", "PURCHASE", "EMAIL_OPEN"}:
             raise ValueError(
-                f"Invalid event_type '{v}'. Allowed types: VIEW_PRODUCT, ADD_TO_CART, PURCHASE"
+                f"Invalid event_type '{v}'. Allowed types: VIEW_PRODUCT, ADD_TO_CART, PURCHASE, EMAIL_OPEN"
             )
         return normalized
 
@@ -78,3 +92,11 @@ class EventResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EventQueuedResponse(BaseModel):
+    """Response returned by POST /events/async when queued to Kafka/Redpanda."""
+
+    status: str = "queued"
+    event_key: str
+    topic: str
