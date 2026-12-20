@@ -267,7 +267,7 @@ export default function CampaignsPage() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase tracking-wider text-zinc-500">
               Total Campaigns
@@ -280,7 +280,7 @@ export default function CampaignsPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase tracking-wider text-zinc-500">
               Active on Current Page
@@ -293,7 +293,7 @@ export default function CampaignsPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase tracking-wider text-zinc-500">
               Materialized Reach (Page)
@@ -307,7 +307,7 @@ export default function CampaignsPage() {
         </Card>
       </div>
 
-      <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+      <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
         <CardHeader className="flex flex-col gap-4 border-b border-zinc-200 dark:border-white/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <Megaphone className="size-4 text-zinc-600 dark:text-zinc-400" />

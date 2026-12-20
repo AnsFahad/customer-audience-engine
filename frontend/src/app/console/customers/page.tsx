@@ -346,7 +346,7 @@ export default function ConsoleCustomersPage() {
         </div>
       </div>
 
-      <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+      <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
         <CardHeader className="space-y-4 border-b border-zinc-200 dark:border-white/10 pb-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>

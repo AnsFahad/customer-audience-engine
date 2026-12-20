@@ -27,6 +27,7 @@ import { useConsoleMode } from "@/components/console-context";
 import {
   AnimatedNumber,
   LiveAreaChart,
+  LiveColumnChart,
   type TelemetryPoint,
 } from "@/components/live-telemetry";
 import { Badge } from "@/components/ui/badge";
@@ -89,6 +90,7 @@ export default function ConsoleAudiencePage() {
   const [preview, setPreview] = useState<SegmentPreviewResult | null>(null);
   const [loadingPreview, setLoadingPreview] = useState<boolean>(true);
   const [evalHistory, setEvalHistory] = useState<TelemetryPoint[]>([]);
+  const [sampleChartTab, setSampleChartTab] = useState<"latency" | "propensity">("latency");
 
   const [campaignName, setCampaignName] = useState<string>(
     "Bengaluru Electronics Remarketing"
@@ -315,7 +317,7 @@ export default function ConsoleAudiencePage() {
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               <span>Eligible Reach</span>
@@ -334,7 +336,7 @@ export default function ConsoleAudiencePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               <span>Evaluation Speed</span>
@@ -361,7 +363,7 @@ export default function ConsoleAudiencePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               <span>{devTelemetry ? "Redis Cache State" : "Acceleration"}</span>
@@ -385,7 +387,7 @@ export default function ConsoleAudiencePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               <span>Latest Campaign</span>
@@ -447,7 +449,7 @@ export default function ConsoleAudiencePage() {
 
       {/* Main Split */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none lg:col-span-4">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] lg:col-span-4">
           <CardHeader className="border-b border-zinc-200 dark:border-white/10 pb-4">
             <CardTitle className="flex items-center gap-2 text-base font-medium tracking-tight">
               <Filter className="size-4 text-zinc-600 dark:text-zinc-400" />
@@ -597,7 +599,7 @@ export default function ConsoleAudiencePage() {
               <Button
                 onClick={() => void handleLaunchAsyncCampaign()}
                 disabled={launching}
-                className="w-full gap-2 border border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
+                className="w-full gap-2 border border-indigo-500/35 bg-indigo-500/[0.1] text-indigo-700 hover:bg-indigo-500/[0.18] dark:border-indigo-400/25 dark:bg-indigo-400/[0.1] dark:text-indigo-200 dark:hover:bg-indigo-400/[0.18]"
                 variant="outline"
               >
                 {launching ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
@@ -608,7 +610,7 @@ export default function ConsoleAudiencePage() {
         </Card>
 
         {/* Sample Table */}
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none lg:col-span-8">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] lg:col-span-8">
           <CardHeader className="flex flex-row items-center justify-between border-b border-zinc-200 dark:border-white/10 pb-4">
             <div>
               <CardTitle className="text-base font-medium tracking-tight">
@@ -627,15 +629,81 @@ export default function ConsoleAudiencePage() {
             </Badge>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
-            {evalHistory.length > 0 && (
-              <div className="border-b border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-950/40 px-5 py-3">
-                <div className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  <span>Live Query Latency Trend (MISS vs HIT)</span>
-                  <span className="font-mono text-[10px] text-zinc-400">
-                    {evalHistory.length} evaluations
+            {(evalHistory.length > 0 || (preview?.data.sample_customers.length ?? 0) > 0) && (
+              <div className="border-b border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-[#090b10]/55 px-5 py-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                  <span>
+                    {sampleChartTab === "latency"
+                      ? `Live Query Latency Trend (${evalHistory.length} evaluations)`
+                      : "Matched Sample Buy Propensity Distribution"}
                   </span>
+                  <div className="flex items-center gap-1 rounded-md border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] p-0.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setSampleChartTab("latency")}
+                      className={cn(
+                        "rounded px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                        sampleChartTab === "latency"
+                          ? "bg-zinc-900 text-white dark:bg-indigo-500/25 dark:text-indigo-200"
+                          : "text-zinc-500 hover:text-zinc-900 dark:text-slate-400 dark:hover:text-slate-200"
+                      )}
+                    >
+                      Latency
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSampleChartTab("propensity")}
+                      className={cn(
+                        "rounded px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                        sampleChartTab === "propensity"
+                          ? "bg-zinc-900 text-white dark:bg-indigo-500/25 dark:text-indigo-200"
+                          : "text-zinc-500 hover:text-zinc-900 dark:text-slate-400 dark:hover:text-slate-200"
+                      )}
+                    >
+                      Propensity
+                    </button>
+                  </div>
                 </div>
-                <LiveAreaChart data={evalHistory} height={68} unit="ms" accent="teal" />
+                {sampleChartTab === "latency" ? (
+                  <LiveAreaChart data={evalHistory} height={72} unit="ms" accent="indigo" />
+                ) : (
+                  <LiveColumnChart
+                    height={92}
+                    unit="users"
+                    items={[
+                      {
+                        label: "High ≥0.7",
+                        value: (preview?.data.sample_customers ?? []).filter(
+                          (c) => Number(c.buy_score ?? 0) >= 0.7
+                        ).length,
+                        barClass: "bg-emerald-500/80 dark:bg-emerald-400/80",
+                      },
+                      {
+                        label: "Warm 0.3–0.7",
+                        value: (preview?.data.sample_customers ?? []).filter((c) => {
+                          const s = Number(c.buy_score ?? 0);
+                          return s >= 0.3 && s < 0.7;
+                        }).length,
+                        barClass: "bg-sky-500/80 dark:bg-sky-400/80",
+                      },
+                      {
+                        label: "Early 0.1–0.3",
+                        value: (preview?.data.sample_customers ?? []).filter((c) => {
+                          const s = Number(c.buy_score ?? 0);
+                          return s >= 0.1 && s < 0.3;
+                        }).length,
+                        barClass: "bg-indigo-500/80 dark:bg-indigo-400/80",
+                      },
+                      {
+                        label: "New <0.1",
+                        value: (preview?.data.sample_customers ?? []).filter(
+                          (c) => Number(c.buy_score ?? 0) < 0.1
+                        ).length,
+                        barClass: "bg-slate-400/80 dark:bg-slate-500/75",
+                      },
+                    ]}
+                  />
+                )}
               </div>
             )}
             <Table>

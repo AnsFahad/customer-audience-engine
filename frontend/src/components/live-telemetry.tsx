@@ -10,6 +10,73 @@ export interface TelemetryPoint {
   meta?: string;
 }
 
+export function TypewriterText({
+  phrases,
+  typingMs = 58,
+  deletingMs = 34,
+  pauseMs = 1900,
+  className,
+}: {
+  phrases: string[];
+  typingMs?: number;
+  deletingMs?: number;
+  pauseMs?: number;
+  className?: string;
+}) {
+  const reduceMotion = useReducedMotion();
+  const [phraseIndex, setPhraseIndex] = useState(0);
+  const [charCount, setCharCount] = useState(() => phrases[0]?.length ?? 0);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (reduceMotion || phrases.length <= 1) return;
+    const current = phrases[phraseIndex % phrases.length] ?? "";
+
+    let delay = deleting ? deletingMs : typingMs;
+    if (!deleting && charCount === current.length) {
+      delay = pauseMs;
+    } else if (deleting && charCount === 0) {
+      delay = 260;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (!deleting) {
+        if (charCount < current.length) {
+          setCharCount((c) => c + 1);
+        } else {
+          setDeleting(true);
+        }
+      } else {
+        if (charCount > 0) {
+          setCharCount((c) => c - 1);
+        } else {
+          setDeleting(false);
+          setPhraseIndex((idx) => (idx + 1) % phrases.length);
+        }
+      }
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [charCount, deleting, deletingMs, pauseMs, phraseIndex, phrases, reduceMotion, typingMs]);
+
+  const activePhrase = phrases[phraseIndex % phrases.length] ?? "";
+  const visible = reduceMotion ? (phrases[0] ?? "") : activePhrase.slice(0, charCount);
+
+  return (
+    <span className={cn("inline-flex items-baseline", className)}>
+      <span>{visible}</span>
+      {!reduceMotion && (
+        <motion.span
+          aria-hidden="true"
+          className="ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.08em] bg-current"
+          animate={{ opacity: [1, 0, 1] }}
+          transition={{ duration: 0.95, repeat: Infinity, ease: "easeInOut" }}
+        />
+      )}
+    </span>
+  );
+}
+
 export function LivePulseDot({
   state,
   className,
@@ -118,23 +185,29 @@ export function AnimatedNumber({
 }
 
 const CHART_ACCENTS = {
+  indigo: {
+    stroke: "#818cf8",
+    fillStart: "rgba(129, 140, 248, 0.24)",
+    fillEnd: "rgba(129, 140, 248, 0.0)",
+    dot: "#a5b4fc",
+  },
   teal: {
-    stroke: "#4e8f9c",
-    fillStart: "rgba(78, 143, 156, 0.18)",
-    fillEnd: "rgba(78, 143, 156, 0.0)",
-    dot: "#68aebc",
+    stroke: "#38bdf8",
+    fillStart: "rgba(56, 189, 248, 0.22)",
+    fillEnd: "rgba(56, 189, 248, 0.0)",
+    dot: "#7dd3fc",
   },
   emerald: {
-    stroke: "#4a9477",
-    fillStart: "rgba(74, 148, 119, 0.18)",
-    fillEnd: "rgba(74, 148, 119, 0.0)",
-    dot: "#5fb392",
+    stroke: "#34d399",
+    fillStart: "rgba(52, 211, 153, 0.22)",
+    fillEnd: "rgba(52, 211, 153, 0.0)",
+    dot: "#6ee7b7",
   },
   slate: {
-    stroke: "#838b99",
-    fillStart: "rgba(131, 139, 153, 0.18)",
-    fillEnd: "rgba(131, 139, 153, 0.0)",
-    dot: "#a1a9b8",
+    stroke: "#94a3b8",
+    fillStart: "rgba(148, 163, 184, 0.2)",
+    fillEnd: "rgba(148, 163, 184, 0.0)",
+    dot: "#cbd5e1",
   },
 } as const;
 
@@ -326,7 +399,7 @@ export function LiveAreaChart({
                   fill={palette.dot}
                   animate={{ scale: [0.85, 1.45, 0.85], opacity: [0.32, 0.05, 0.32] }}
                   transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                  style={{ transformOrigin: `${c.x}px ${c.y}px` }}
+                  style={{ transformBox: "fill-box", transformOrigin: "center" }}
                 />
               )}
               {(isLast || isHovered) && (
@@ -375,6 +448,81 @@ export function LiveBarTrack({
         animate={{ scaleX: clamped }}
         transition={{ duration: 0.45, delay, ease: [0.16, 1, 0.3, 1] }}
       />
+    </div>
+  );
+}
+
+export interface ColumnBarItem {
+  label: string;
+  value: number;
+  hint?: string;
+  barClass?: string;
+}
+
+export function LiveColumnChart({
+  items,
+  height = 88,
+  unit = "",
+  className,
+}: {
+  items: ColumnBarItem[];
+  height?: number;
+  unit?: string;
+  className?: string;
+}) {
+  const reduceMotion = useReducedMotion();
+  const [hovered, setHovered] = useState<number | null>(null);
+  const maxVal = Math.max(1, ...items.map((i) => i.value));
+  const active = hovered !== null ? items[hovered] : null;
+
+  return (
+    <div className={cn("space-y-2 select-none", className)}>
+      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-zinc-500 dark:text-slate-400">
+        <span>
+          {active
+            ? `${active.label}: ${active.value.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}${active.hint ? ` (${active.hint})` : ""}`
+            : "Hover a bar to inspect"}
+        </span>
+        <span className="text-[10px] text-zinc-400 dark:text-slate-500">
+          peak {maxVal.toLocaleString("en-US")}
+          {unit ? ` ${unit}` : ""}
+        </span>
+      </div>
+
+      <div
+        className="flex items-end gap-2 rounded-lg border border-zinc-200/80 dark:border-white/[0.07] bg-zinc-100/60 dark:bg-[#090b10]/70 px-3 pt-3 pb-2"
+        style={{ height }}
+        onMouseLeave={() => setHovered(null)}
+      >
+        {items.map((item, idx) => {
+          const ratio = Math.max(0.08, Math.min(1, item.value / maxVal));
+          const isHovered = hovered === idx;
+          return (
+            <div
+              key={item.label}
+              onMouseEnter={() => setHovered(idx)}
+              className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5 cursor-pointer"
+            >
+              <div className="relative flex w-full flex-1 items-end">
+                <motion.div
+                  className={cn(
+                    "w-full rounded-t-md transition-opacity",
+                    item.barClass ?? "bg-indigo-500/75 dark:bg-indigo-400/75",
+                    hovered !== null && !isHovered && "opacity-45"
+                  )}
+                  style={{ height: "100%", transformOrigin: "bottom center" }}
+                  initial={reduceMotion ? { scaleY: ratio } : { scaleY: 0.08 }}
+                  animate={{ scaleY: ratio }}
+                  transition={{ duration: 0.42, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
+                />
+              </div>
+              <span className="truncate max-w-full font-mono text-[10px] text-zinc-500 dark:text-slate-400 group-hover:text-zinc-900 dark:group-hover:text-slate-200">
+                {item.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

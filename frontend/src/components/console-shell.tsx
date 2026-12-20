@@ -97,7 +97,7 @@ export function BrandMark({ className }: { className?: string }) {
       className={cn("size-7 shrink-0", className)}
       aria-hidden="true"
     >
-      <rect width="32" height="32" rx="8" fill="#09090B" />
+      <rect width="32" height="32" rx="8" fill="#090b10" />
       <rect
         x="0.75"
         y="0.75"
@@ -109,18 +109,18 @@ export function BrandMark({ className }: { className?: string }) {
       />
       <path
         d="M16 6L25 11.2V20.8L16 26L7 20.8V11.2L16 6Z"
-        stroke="#68aebc"
+        stroke="#818cf8"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
       <path
         d="M16 6V16M16 16L25 11.2M16 16L7 11.2M16 16V26"
-        stroke="#94a3b8"
+        stroke="#38bdf8"
         strokeOpacity="0.65"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="16" r="2.2" fill="#68aebc" />
+      <circle cx="16" cy="16" r="2.2" fill="#818cf8" />
     </svg>
   );
 }
@@ -201,9 +201,9 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const warehouseMode = health?.subsystems?.warehouse?.mode ?? "local_parquet";
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50 transition-colors">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       {/* Top 56px Command Chrome */}
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-zinc-200 dark:border-white/10 bg-white/90 dark:bg-zinc-950/90 px-4 backdrop-blur-md">
+      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-zinc-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#090b10]/90 px-4 backdrop-blur-md">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
@@ -217,7 +217,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <Badge
                   variant="outline"
-                  className="hidden border-zinc-300 bg-zinc-100 font-mono text-[10px] uppercase tracking-wider text-zinc-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-300 sm:inline-flex"
+                  className="hidden border-indigo-500/30 bg-indigo-500/[0.08] font-mono text-[10px] uppercase tracking-wider text-indigo-700 dark:border-indigo-400/25 dark:text-indigo-200 sm:inline-flex"
                 >
                   Console
                 </Badge>

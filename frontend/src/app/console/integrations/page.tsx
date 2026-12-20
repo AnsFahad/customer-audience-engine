@@ -356,7 +356,7 @@ export default function ConsoleIntegrationsPage() {
 
       {/* Top Row: Workspace Quota & Scoped API Keys */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 lg:col-span-5">
+          <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm lg:col-span-5">
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base tracking-tight">
@@ -474,7 +474,7 @@ export default function ConsoleIntegrationsPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 lg:col-span-7">
+          <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm lg:col-span-7">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base tracking-tight">
                 <KeyRound className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
@@ -636,7 +636,7 @@ export default function ConsoleIntegrationsPage() {
 
         {/* Middle Row: 3-line JS SDK + Webhook Simulator */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60">
+          <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm">
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base tracking-tight">
@@ -717,7 +717,7 @@ export default function ConsoleIntegrationsPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60">
+          <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base tracking-tight">
                 <ShoppingBag className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -800,7 +800,7 @@ X-API-Key: ${testSecKey || SANDBOX_SECRET_KEY}
         </div>
 
         {/* Bottom Row: Outbound Activation Destinations */}
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

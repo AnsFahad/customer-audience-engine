@@ -262,7 +262,7 @@ export default function ConsoleRealtimePage() {
 
       {/* KPI Metrics Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
               <span>{devTelemetry ? "Theta Sketch Reach" : "Active Shopper Reach"}</span>
@@ -285,7 +285,7 @@ export default function ConsoleRealtimePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
               <span>{devTelemetry ? "Star-Tree Events" : "Matched Interactions"}</span>
@@ -308,7 +308,7 @@ export default function ConsoleRealtimePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
               <span>{devTelemetry ? "Pinot Server Time" : "Stream Latency"}</span>
@@ -334,7 +334,7 @@ export default function ConsoleRealtimePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
               <span>Latest Event Age</span>
@@ -360,7 +360,7 @@ export default function ConsoleRealtimePage() {
 
       {/* Filter Controls + Funnel */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none lg:col-span-4">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] lg:col-span-4">
           <CardHeader className="border-b border-zinc-200 dark:border-white/10 pb-4">
             <CardTitle className="text-base font-medium tracking-tight">
               Stream Dimensions
@@ -469,7 +469,7 @@ export default function ConsoleRealtimePage() {
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-900/60 shadow-xs dark:shadow-none lg:col-span-8">
+        <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] lg:col-span-8">
           <CardHeader className="flex flex-row items-center justify-between border-b border-zinc-200 dark:border-white/10 pb-4">
             <div>
               <CardTitle className="capitalize text-base font-medium tracking-tight">

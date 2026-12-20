@@ -12,6 +12,7 @@ import {
   Database,
   Filter,
   Lock,
+  Menu,
   Play,
   ShieldCheck,
   Sparkles,
@@ -21,20 +22,24 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { api } from "@/lib/api";
-import { formatBytes, formatNumber, formatPercent } from "@/lib/format";
+import { formatNumber, formatPercent } from "@/lib/format";
 import type {
   HealthResponse,
   RealtimeFunnelResponse,
+  RFMAnalyticsResponse,
   SegmentPreviewResult,
   WarehouseStatusResponse,
 } from "@/lib/types";
 import { BrandMark } from "@/components/console-shell";
 import { BookDemoDialog } from "@/components/book-demo-dialog";
+import { HeroTopologyStage } from "@/components/hero-topology-stage";
 import {
   AnimatedNumber,
   LiveAreaChart,
   LiveBarTrack,
+  LiveColumnChart,
   LivePulseDot,
+  TypewriterText,
   type TelemetryPoint,
 } from "@/components/live-telemetry";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -63,15 +68,15 @@ const FAQ_ITEMS = [
   },
 ];
 
-const INTEGRATIONS = [
-  { name: "PostgreSQL 16", role: "Hot OLTP" },
-  { name: "PgBouncer", role: "Conn Pool" },
-  { name: "Redis 7", role: "Segment Cache" },
-  { name: "Redpanda / Kafka", role: "Event Bus" },
-  { name: "Apache Pinot", role: "Live OLAP" },
-  { name: "DuckDB + Parquet", role: "ZSTD Archive" },
-  { name: "Snowflake", role: "Cloud Compute" },
-  { name: "REST & CSV Export", role: "Activation" },
+const INTEGRATIONS: { name: string; role: string; tab: TourTab }[] = [
+  { name: "PostgreSQL 16", role: "Hot OLTP", tab: "audience" },
+  { name: "PgBouncer", role: "Conn Pool", tab: "audience" },
+  { name: "Redis 7", role: "Segment Cache", tab: "audience" },
+  { name: "Redpanda / Kafka", role: "Event Bus", tab: "streaming" },
+  { name: "Apache Pinot", role: "Live OLAP", tab: "streaming" },
+  { name: "DuckDB + Parquet", role: "ZSTD Archive", tab: "warehouse" },
+  { name: "Snowflake", role: "Cloud Compute", tab: "warehouse" },
+  { name: "REST & CSV Export", role: "Activation", tab: "governance" },
 ];
 
 export default function CommercialLandingPage() {
@@ -79,7 +84,10 @@ export default function CommercialLandingPage() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [warehouse, setWarehouse] = useState<WarehouseStatusResponse | null>(null);
   const [funnel, setFunnel] = useState<RealtimeFunnelResponse | null>(null);
+  const [rfmSummary, setRfmSummary] = useState<RFMAnalyticsResponse | null>(null);
   const [probeSeries, setProbeSeries] = useState<TelemetryPoint[]>([]);
+  const [heroChartMode, setHeroChartMode] = useState<"propensity" | "cohorts" | "latency">("propensity");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   // Interactive Homepage Product Preview
   const [tourTab, setTourTab] = useState<TourTab>("audience");
@@ -135,7 +143,7 @@ export default function CommercialLandingPage() {
         if (!active) return;
 
         const pinotActive = h?.subsystems?.pinot?.status === "connected";
-        const [w, f, seg] = await Promise.allSettled([
+        const [w, f, seg, rfm] = await Promise.allSettled([
           api.getWarehouseStatus(),
           pinotActive ? api.getRealtimeFunnel("electronics", 1440) : Promise.resolve(null),
           api.previewSegment(
@@ -148,11 +156,13 @@ export default function CommercialLandingPage() {
             },
             false
           ),
+          api.getRfmAnalytics({ limit: 5 }),
         ]);
         if (!active) return;
         if (w.status === "fulfilled") setWarehouse(w.value);
         if (f.status === "fulfilled" && f.value) setFunnel(f.value);
         if (seg.status === "fulfilled") setLivePreview(seg.value);
+        if (rfm.status === "fulfilled") setRfmSummary(rfm.value);
       } catch {
         // landing page stays resilient offline
       }
@@ -182,6 +192,20 @@ export default function CommercialLandingPage() {
         false
       );
       setLivePreview(res);
+      const qMs = Number.parseFloat(String(res.queryTimeMs ?? "0")) || 1;
+      const ts = new Date().toLocaleTimeString("en-US", {
+        hour12: false,
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setProbeSeries((prev) => [
+        ...prev.slice(-11),
+        {
+          label: ts,
+          value: Math.round(qMs),
+          meta: `${cityChoice} · ${res.cacheStatus ?? "LIVE"}`,
+        },
+      ]);
     } catch {
       // ignore if offline
     } finally {
@@ -204,17 +228,70 @@ export default function CommercialLandingPage() {
 
   const dbOnline = health?.subsystems?.database?.status === "connected";
 
+  const sampleList = livePreview?.data?.sample_customers ?? [];
+  const propensityBuckets = [
+    {
+      label: "High ≥0.7",
+      value: sampleList.filter((c) => Number(c.buy_score ?? 0) >= 0.7).length,
+      hint: "Ready to buy",
+      barClass: "bg-emerald-500/80 dark:bg-emerald-400/80",
+    },
+    {
+      label: "Warm 0.3–0.7",
+      value: sampleList.filter((c) => {
+        const s = Number(c.buy_score ?? 0);
+        return s >= 0.3 && s < 0.7;
+      }).length,
+      hint: "Cart intent",
+      barClass: "bg-sky-500/80 dark:bg-sky-400/80",
+    },
+    {
+      label: "Early 0.1–0.3",
+      value: sampleList.filter((c) => {
+        const s = Number(c.buy_score ?? 0);
+        return s >= 0.1 && s < 0.3;
+      }).length,
+      hint: "Browsing",
+      barClass: "bg-indigo-500/80 dark:bg-indigo-400/80",
+    },
+    {
+      label: "New <0.1",
+      value: sampleList.filter((c) => Number(c.buy_score ?? 0) < 0.1).length,
+      hint: "Top of funnel",
+      barClass: "bg-slate-400/80 dark:bg-slate-500/75",
+    },
+  ];
+
+  const cohortColumns = Object.entries(rfmSummary?.cohort_breakdown ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, count], idx) => ({
+      label: name === "At Risk" ? "At Risk" : name.split(" ")[0],
+      value: count,
+      hint: name,
+      barClass:
+        idx === 0
+          ? "bg-emerald-500/80 dark:bg-emerald-400/80"
+          : idx === 1
+            ? "bg-indigo-500/80 dark:bg-indigo-400/80"
+            : idx === 2
+              ? "bg-sky-500/80 dark:bg-sky-400/80"
+              : "bg-slate-400/80 dark:bg-slate-500/75",
+    }));
+
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50 transition-colors">
+    <div className="min-h-screen bg-background text-foreground">
       {/* Sticky Commercial Header */}
-      <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-white/10 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-6">
+      <header className="sticky top-0 z-40 border-b border-zinc-200 dark:border-white/[0.08] bg-white/85 dark:bg-[#090b10]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 md:px-6">
           <Link
             href="/"
-            className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400/50"
+            className="flex items-center gap-2 rounded-md shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400/50"
           >
             <BrandMark />
-            <span className="text-base font-semibold tracking-tight">PulseStack CDP</span>
+            <span className="whitespace-nowrap text-sm sm:text-base font-semibold tracking-tight">
+              PulseStack CDP
+            </span>
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-zinc-600 dark:text-zinc-400 lg:flex">
@@ -235,7 +312,7 @@ export default function CommercialLandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <ThemeToggle />
             <Button
               nativeButton={false}
@@ -256,39 +333,108 @@ export default function CommercialLandingPage() {
               nativeButton={false}
               render={<Link href="/signup" />}
               variant="outline"
-              className="hidden sm:inline-flex border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
+              className="hidden sm:inline-flex border-indigo-500/35 bg-indigo-500/[0.08] text-indigo-700 hover:bg-indigo-500/[0.15] dark:border-indigo-400/25 dark:bg-indigo-400/[0.08] dark:text-indigo-200 dark:hover:bg-indigo-400/[0.15]"
             >
               Start Free
             </Button>
             <Button
               nativeButton={false}
               render={<Link href="/console" />}
-              className="gap-1.5 bg-zinc-950 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+              size="sm"
+              className="gap-1.5 bg-zinc-950 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200 px-2.5 sm:px-3"
             >
-              <span>Open Console</span>
-              <ArrowRight className="size-4" />
+              <span className="sm:hidden">Console</span>
+              <span className="hidden sm:inline">Open Console</span>
+              <ArrowRight className="size-3.5 sm:size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Toggle mobile menu"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="lg:hidden border-zinc-200 bg-white text-zinc-800 dark:border-white/15 dark:bg-[#11151d] dark:text-slate-200"
+            >
+              {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
             </Button>
           </div>
         </div>
+
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="border-t border-zinc-200 dark:border-white/[0.08] bg-white/95 dark:bg-[#090b10]/95 px-4 py-4 backdrop-blur-md lg:hidden"
+            >
+              <div className="flex flex-col gap-3 text-sm font-medium text-zinc-700 dark:text-slate-200">
+                <a href="#interactive-tour" onClick={() => setMobileMenuOpen(false)}>
+                  Product Tour
+                </a>
+                <a href="#roi" onClick={() => setMobileMenuOpen(false)}>
+                  ROI Calculator
+                </a>
+                <a href="#comparison" onClick={() => setMobileMenuOpen(false)}>
+                  Why PulseStack
+                </a>
+                <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>
+                  Pricing
+                </a>
+                <a href="#faq" onClick={() => setMobileMenuOpen(false)}>
+                  FAQ
+                </a>
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-zinc-200 dark:border-white/[0.08]">
+                  <Button nativeButton={false} size="sm" variant="outline" render={<Link href="/login" />}>
+                    Sign In
+                  </Button>
+                  <Button nativeButton={false} size="sm" variant="outline" render={<Link href="/signup" />}>
+                    Start Free
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      openDemoModal();
+                    }}
+                    className="bg-indigo-600 text-white hover:bg-indigo-500"
+                  >
+                    Book a Demo
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       <main>
-        {/* 1. Conversion Hero */}
-        <section className="border-b border-zinc-200 dark:border-white/10">
-          <div className="mx-auto max-w-7xl px-4 py-16 md:px-6 md:py-24">
-            <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
-              <div className="space-y-6 lg:col-span-7">
-                <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/70 px-3 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+        {/* 1. Compact Above-the-Fold Hero Split with 3D Audience Topology */}
+        <section className="relative overflow-hidden border-b border-zinc-200 dark:border-white/[0.08] bg-[radial-gradient(ellipse_at_top_left,rgba(99,102,241,0.08),transparent_55%),radial-gradient(ellipse_at_top_right,rgba(56,189,248,0.06),transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,rgba(129,140,248,0.13),transparent_55%),radial-gradient(ellipse_at_top_right,rgba(45,212,191,0.07),transparent_55%)]">
+          <div className="mx-auto max-w-7xl px-4 py-10 md:px-6 md:py-14 lg:py-16">
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+              <div className="space-y-5 lg:col-span-6">
+                <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-white/80 dark:border-indigo-400/20 dark:bg-[#11151d]/90 px-3 py-1 text-xs font-medium text-zinc-700 dark:text-slate-200 backdrop-blur-md">
                   <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
                   <span>Composable CDP · Event-Based Pricing</span>
                 </div>
 
-                <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl leading-[1.06]">
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl lg:text-[3.25rem] leading-[1.08] min-h-[2.3em] sm:min-h-[2.2em]">
                   Turn live behavior into{" "}
-                  <span className="text-teal-700 dark:text-teal-200/80">converting audiences</span>.
+                  <span className="block bg-gradient-to-r from-indigo-600 via-sky-600 to-teal-600 dark:from-indigo-300 dark:via-sky-200 dark:to-emerald-300 bg-clip-text text-transparent">
+                    <TypewriterText
+                      phrases={[
+                        "converting audiences.",
+                        "sub-5ms segments.",
+                        "real-time funnels.",
+                        "GDPR-safe campaigns.",
+                      ]}
+                    />
+                  </span>
                 </h1>
 
-                <p className="max-w-xl text-base text-zinc-600 dark:text-zinc-400 sm:text-lg leading-relaxed">
+                <p className="max-w-xl text-base text-zinc-600 dark:text-slate-400 sm:text-lg leading-relaxed">
                   Sub-5ms segments, real-time Pinot funnels, and DuckDB or Snowflake propensity
                   scoring—without MTU taxes.
                 </p>
@@ -297,7 +443,7 @@ export default function CommercialLandingPage() {
                   <Button
                     size="lg"
                     onClick={() => openDemoModal("Enterprise Architecture Demo")}
-                    className="gap-2 bg-zinc-950 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
+                    className="gap-2 bg-indigo-600 text-white hover:bg-indigo-500 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400"
                   >
                     <span>Book a Live Demo</span>
                     <ArrowRight className="size-4" />
@@ -307,135 +453,293 @@ export default function CommercialLandingPage() {
                     size="lg"
                     variant="outline"
                     render={<Link href="/console" />}
-                    className="gap-2 border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-white/15 dark:bg-zinc-900/60 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                    className="gap-2 border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-white/15 dark:bg-[#11151d]/80 dark:text-slate-100 dark:hover:bg-[#171c26] backdrop-blur-md"
                   >
-                    <Play className="size-4 text-teal-700 dark:text-zinc-300" />
+                    <Play className="size-4 text-indigo-600 dark:text-indigo-300" />
                     <span>Open Sandbox</span>
                   </Button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-zinc-600 dark:text-zinc-400">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs text-zinc-600 dark:text-slate-400">
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400/80" /> Instant sandbox
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Instant sandbox
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400/80" /> Atomic GDPR opt-out
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Atomic GDPR opt-out
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400/80" /> Snowflake or Docker
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Snowflake or Docker
                   </span>
                 </div>
               </div>
 
-              {/* Right Hero Architecture Card */}
-              <div className="lg:col-span-5">
-                <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 shadow-sm dark:shadow-none">
-                  <CardHeader className="border-b border-zinc-200 dark:border-white/10 pb-3">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-sm font-semibold tracking-tight">
-                        Cluster Telemetry
-                      </CardTitle>
-                      <Badge
-                        variant="outline"
-                        className="gap-1.5 border-emerald-500/25 bg-emerald-500/[0.08] text-[11px] font-mono text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-300/80"
-                      >
-                        <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
-                        <span>{dbOnline ? "ONLINE" : "READY"}</span>
-                      </Badge>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4 pt-5">
-                    <div className="grid grid-cols-2 gap-3.5">
-                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                          Archived Events
-                        </div>
-                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums">
-                          <AnimatedNumber value={warehouse?.total_archived_rows ?? 11000000} />
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-zinc-500">ZSTD Parquet</div>
-                      </div>
-
-                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                          Scored Profiles
-                        </div>
-                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-                          <AnimatedNumber value={warehouse?.last_customers_scored ?? 100000} />
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-zinc-500">Buy &amp; churn ML</div>
-                      </div>
-
-                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                          Storage Efficiency
-                        </div>
-                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300/80">
-                          <AnimatedNumber
-                            value={warehouse?.compression_multiplier ?? 14.74}
-                            decimals={2}
-                            suffix="x"
-                          />
-                        </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
-                          {warehouse ? formatBytes(warehouse.parquet_bytes) : "168.39 MiB"}
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                          Indexed Speedup
-                        </div>
-                        <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-                          <AnimatedNumber value={41.81} decimals={2} suffix="x" />
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-zinc-500">3.67 ms p50 SQL</div>
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/70 p-3.5">
-                      <div className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                        <span>Live API Health Probe</span>
-                        <span className="font-mono text-[10px] text-zinc-400">6s pulse</span>
-                      </div>
-                      <LiveAreaChart
-                        data={probeSeries}
-                        height={80}
-                        unit="ms"
-                        accent="teal"
-                        emptyText="Measuring live cluster RTT..."
-                      />
-                    </div>
-                  </CardContent>
-                </Card>
+              {/* Right Interactive 3D Centerpiece (with hydration-safe 2D fallback) */}
+              <div className="lg:col-span-6">
+                <HeroTopologyStage
+                  dbOnline={dbOnline}
+                  compressionMultiplier={warehouse?.compression_multiplier ?? 14.74}
+                  onTierJump={(tier) =>
+                    setTourTab(
+                      tier === "stream"
+                        ? "streaming"
+                        : tier === "warehouse"
+                          ? "warehouse"
+                          : "audience"
+                    )
+                  }
+                />
               </div>
             </div>
           </div>
         </section>
 
-        {/* 2. Enterprise Ecosystem Strip */}
-        <section className="border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/30 py-8">
+        {/* 1B. Live Audience Workbench Bento (Immediately Below Hero) */}
+        <section className="border-b border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#0b0e15] py-10 md:py-12">
           <div className="mx-auto max-w-7xl px-4 md:px-6">
-            <div className="text-center text-xs font-medium uppercase tracking-wider text-zinc-500 mb-5">
-              Compatible Stack
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              className="rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white/90 dark:bg-[#11151d]/80 backdrop-blur-md p-5 md:p-6 shadow-sm dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+            >
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
+                {/* Left Bento: Controls + 4 KPIs */}
+                <div className="space-y-4 lg:col-span-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold tracking-tight">
+                        Live Audience Workbench
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="gap-1.5 border-emerald-500/25 bg-emerald-500/[0.08] text-[10px] font-mono text-emerald-700 dark:border-emerald-400/25 dark:text-emerald-300"
+                      >
+                        <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
+                        <span>{dbOnline ? "LIVE" : "READY"}</span>
+                      </Badge>
+                    </div>
+
+                    <div className="flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-100/80 dark:bg-[#090b10] p-0.5">
+                      {["bengaluru", "mumbai", "delhi"].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          disabled={previewBusy}
+                          onClick={() => void triggerInteractivePreview(c)}
+                          className={cn(
+                            "rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors cursor-pointer",
+                            demoCity === c
+                              ? "bg-indigo-600 text-white dark:bg-indigo-500/85 dark:text-white"
+                              : "text-zinc-600 hover:text-zinc-950 dark:text-slate-400 dark:hover:text-slate-100"
+                          )}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#090b10]/80 p-3.5">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                        Matched ({demoCity})
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-indigo-600 dark:text-indigo-300">
+                        <AnimatedNumber value={livePreview ? livePreview.data.matching_count : 323} />
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#090b10]/80 p-3.5">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                        Query Speed
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-slate-100">
+                        <AnimatedNumber
+                          value={
+                            livePreview?.queryTimeMs
+                              ? Number.parseFloat(String(livePreview.queryTimeMs))
+                              : 2.54
+                          }
+                          decimals={1}
+                          suffix="ms"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#090b10]/80 p-3.5">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                        Redis Cache
+                      </div>
+                      <div
+                        className={cn(
+                          "mt-1 font-mono text-2xl font-semibold",
+                          livePreview?.cacheStatus === "HIT"
+                            ? "text-emerald-600 dark:text-emerald-300"
+                            : "text-amber-600 dark:text-amber-300"
+                        )}
+                      >
+                        {livePreview?.cacheStatus ?? "HIT"}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50 dark:bg-[#090b10]/80 p-3.5">
+                      <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                        Compression
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sky-600 dark:text-sky-300">
+                        <AnimatedNumber
+                          value={warehouse?.compression_multiplier ?? 10.13}
+                          decimals={2}
+                          suffix="x"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Bento: Interactive Chart Stage */}
+                <div className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-zinc-50/70 dark:bg-[#090b10]/80 p-4 space-y-3 lg:col-span-7">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                      {heroChartMode === "propensity"
+                        ? `Propensity Tiers · ${demoCity} sample`
+                        : heroChartMode === "cohorts"
+                          ? "Live RFM Cohort Breakdown"
+                          : "API & Cache Latency Trace"}
+                    </span>
+                    <div className="flex items-center gap-1 rounded-md border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] p-0.5 text-[11px]">
+                      {(
+                        [
+                          { id: "propensity", label: "Propensity" },
+                          { id: "cohorts", label: "Cohorts" },
+                          { id: "latency", label: "Latency" },
+                        ] as const
+                      ).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setHeroChartMode(mode.id)}
+                          className={cn(
+                            "rounded px-2.5 py-0.5 font-medium transition-colors cursor-pointer",
+                            heroChartMode === mode.id
+                              ? "bg-zinc-900 text-white dark:bg-indigo-500/25 dark:text-indigo-200"
+                              : "text-zinc-500 hover:text-zinc-900 dark:text-slate-400 dark:hover:text-slate-200"
+                          )}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <AnimatePresence mode="wait">
+                    {heroChartMode === "propensity" && (
+                      <motion.div
+                        key={`prop-${demoCity}-${sampleList.length}`}
+                        initial={reduceMotion ? false : { opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={reduceMotion ? undefined : { opacity: 0 }}
+                        transition={{ duration: 0.16 }}
+                      >
+                        <LiveColumnChart items={propensityBuckets} height={136} unit="users" />
+                      </motion.div>
+                    )}
+                    {heroChartMode === "cohorts" && (
+                      <motion.div
+                        key="hero-cohorts"
+                        initial={reduceMotion ? false : { opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={reduceMotion ? undefined : { opacity: 0 }}
+                        transition={{ duration: 0.16 }}
+                      >
+                        <LiveColumnChart
+                          items={
+                            cohortColumns.length > 0
+                              ? cohortColumns
+                              : [
+                                  { label: "Champion", value: 2595, hint: "High LTV", barClass: "bg-emerald-500/80 dark:bg-emerald-400/80" },
+                                  { label: "Engaged", value: 1747, hint: "Active", barClass: "bg-indigo-500/80 dark:bg-indigo-400/80" },
+                                  { label: "Recent", value: 358, hint: "Recent", barClass: "bg-sky-500/80 dark:bg-sky-400/80" },
+                                  { label: "Dormant", value: 174, hint: "Winback", barClass: "bg-slate-400/80 dark:bg-slate-500/75" },
+                                ]
+                          }
+                          height={136}
+                          unit="profiles"
+                        />
+                      </motion.div>
+                    )}
+                    {heroChartMode === "latency" && (
+                      <motion.div
+                        key="hero-latency"
+                        initial={reduceMotion ? false : { opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={reduceMotion ? undefined : { opacity: 0 }}
+                        transition={{ duration: 0.16 }}
+                      >
+                        <LiveAreaChart
+                          data={probeSeries}
+                          height={136}
+                          unit="ms"
+                          accent="indigo"
+                          emptyText="Click a city or wait 6s for live RTT trace..."
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        {/* 2. Enterprise Ecosystem Strip */}
+        <section className="border-b border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#0d1017] py-7">
+          <div className="mx-auto max-w-7xl px-4 md:px-6">
+            <div className="text-center text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400 mb-4">
+              Interactive Architecture Stack — Click any engine to inspect
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-              {INTEGRATIONS.map((item) => (
-                <div
-                  key={item.name}
-                  className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-zinc-950/60 px-3 py-2.5 text-center"
-                >
-                  <div className="text-xs font-semibold tracking-tight">{item.name}</div>
-                  <div className="mt-0.5 text-[10px] text-zinc-500 truncate">{item.role}</div>
-                </div>
-              ))}
+              {INTEGRATIONS.map((item) => {
+                const isSelected = tourTab === item.tab;
+                return (
+                  <motion.button
+                    key={item.name}
+                    type="button"
+                    whileHover={reduceMotion ? undefined : { y: -2 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={() => {
+                      setTourTab(item.tab);
+                      document.getElementById("interactive-tour")?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      });
+                    }}
+                    className={cn(
+                      "rounded-lg border px-3 py-2.5 text-center transition-colors cursor-pointer",
+                      isSelected
+                        ? "border-indigo-500/40 bg-indigo-500/[0.08] dark:border-indigo-400/40 dark:bg-indigo-400/[0.09]"
+                        : "border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[#11151d] dark:hover:border-white/20"
+                    )}
+                  >
+                    <div className="text-xs font-semibold tracking-tight">{item.name}</div>
+                    <div className="mt-0.5 text-[10px] text-zinc-500 truncate">{item.role}</div>
+                  </motion.button>
+                );
+              })}
             </div>
           </div>
         </section>
 
         {/* 3. Interactive Live Product Tour */}
-        <section id="interactive-tour" className="border-b border-zinc-200 dark:border-white/10 py-20">
-          <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-10">
+        <section id="interactive-tour" className="border-b border-zinc-200 dark:border-white/[0.08] py-16 md:py-20">
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            className="mx-auto max-w-7xl px-4 md:px-6 space-y-10"
+          >
             <div className="max-w-xl">
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
                 Test the engine live.
@@ -479,29 +783,29 @@ export default function CommercialLandingPage() {
                       type="button"
                       onClick={() => setTourTab(tab.id)}
                       className={cn(
-                        "w-full rounded-xl border p-4 text-left transition-colors",
+                        "w-full rounded-xl border p-4 text-left transition-colors cursor-pointer backdrop-blur-sm",
                         active
-                          ? "border-zinc-400 bg-white shadow-xs dark:border-white/25 dark:bg-zinc-900 dark:shadow-none"
-                          : "border-zinc-200 dark:border-white/10 bg-zinc-100/60 dark:bg-zinc-950/50 hover:bg-white dark:hover:bg-zinc-900/50"
+                          ? "border-indigo-500/40 bg-white shadow-xs dark:border-indigo-400/35 dark:bg-[#11151d]/90 dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+                          : "border-zinc-200 dark:border-white/[0.08] bg-zinc-100/60 dark:bg-[#0d1017]/60 hover:bg-white dark:hover:bg-[#11151d]/60"
                       )}
                     >
                       <div className="flex items-center gap-2.5">
                         <Icon
                           className={cn(
                             "size-4",
-                            active ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-500"
+                            active ? "text-indigo-600 dark:text-indigo-300" : "text-zinc-500"
                           )}
                         />
                         <span className="text-sm font-semibold">{tab.title}</span>
                       </div>
-                      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{tab.desc}</p>
+                      <p className="mt-1 text-xs text-zinc-600 dark:text-slate-400">{tab.desc}</p>
                     </button>
                   );
                 })}
               </div>
 
               {/* Live Preview Stage */}
-              <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 shadow-sm dark:shadow-none lg:col-span-8">
+              <Card className="border-zinc-200 dark:border-white/[0.09] bg-white/95 dark:bg-[#11151d]/80 backdrop-blur-md shadow-sm dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] lg:col-span-8">
                 <CardContent className="p-6">
                   <AnimatePresence mode="wait">
                   {tourTab === "audience" && (
@@ -746,11 +1050,11 @@ export default function CommercialLandingPage() {
                 </CardContent>
               </Card>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* 4. Interactive Cost & Storage ROI Calculator */}
-        <section id="roi" className="border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/20 py-20">
+        <section id="roi" className="border-b border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#0d1017] py-16 md:py-20">
           <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-10">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
@@ -785,7 +1089,7 @@ export default function CommercialLandingPage() {
                       step={10}
                       value={monthlyEventsM}
                       onChange={(e) => setMonthlyEventsM(Number(e.target.value))}
-                      className="w-full accent-zinc-900 dark:accent-zinc-300 cursor-pointer"
+                      className="w-full accent-indigo-600 dark:accent-indigo-400 cursor-pointer"
                     />
                   </div>
 
@@ -806,7 +1110,7 @@ export default function CommercialLandingPage() {
                       step={50}
                       value={profilesK}
                       onChange={(e) => setProfilesK(Number(e.target.value))}
-                      className="w-full accent-zinc-900 dark:accent-zinc-300 cursor-pointer"
+                      className="w-full accent-indigo-600 dark:accent-indigo-400 cursor-pointer"
                     />
                   </div>
 
@@ -822,52 +1126,87 @@ export default function CommercialLandingPage() {
                 </CardContent>
               </Card>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-7">
-                <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 shadow-none">
-                  <CardHeader className="pb-2">
-                    <CardDescription className="text-xs uppercase tracking-wider">
-                      Est. Monthly Savings
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-300/80">
-                      ${formatNumber(monthlySavings)}
-                    </div>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      vs ~${formatNumber(legacyMtuMonthly)}/mo MTU CDP
-                    </p>
-                  </CardContent>
-                </Card>
+              <div className="space-y-4 lg:col-span-7">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs uppercase tracking-wider">
+                        Est. Monthly Savings
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-300">
+                        ${formatNumber(monthlySavings)}
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        vs ~${formatNumber(legacyMtuMonthly)}/mo MTU CDP
+                      </p>
+                    </CardContent>
+                  </Card>
 
-                <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 shadow-none">
-                  <CardHeader className="pb-2">
-                    <CardDescription className="text-xs uppercase tracking-wider">
-                      Annual Archive Size
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-zinc-900 dark:text-zinc-100">
-                      {formatNumber(hybridParquetGb)} GiB
-                    </div>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      vs ~{formatNumber(monolithGb)} GiB Postgres
-                    </p>
-                  </CardContent>
-                </Card>
+                  <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs uppercase tracking-wider">
+                        Annual Archive Size
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-indigo-600 dark:text-indigo-300">
+                        {formatNumber(hybridParquetGb)} GiB
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        vs ~{formatNumber(monolithGb)} GiB Postgres
+                      </p>
+                    </CardContent>
+                  </Card>
 
-                <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/60 shadow-none">
-                  <CardHeader className="pb-2">
-                    <CardDescription className="text-xs uppercase tracking-wider">
-                      Annual Savings
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
-                      ${formatNumber(monthlySavings * 12)}
+                  <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
+                    <CardHeader className="pb-2">
+                      <CardDescription className="text-xs uppercase tracking-wider">
+                        Annual Savings
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
+                        ${formatNumber(monthlySavings * 12)}
+                      </div>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Zero warehouse lock-in
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
+                  <CardContent className="space-y-3.5 p-5">
+                    <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
+                      <span>Live Cost &amp; Storage Comparison</span>
+                      <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
+                        {Math.round((monthlySavings / Math.max(1, legacyMtuMonthly)) * 100)}% lower TCO
+                      </span>
                     </div>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      Zero warehouse lock-in
-                    </p>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between font-mono tabular-nums">
+                        <span className="text-zinc-500 dark:text-slate-400">Legacy MTU CDP</span>
+                        <span>${formatNumber(legacyMtuMonthly)} / mo</span>
+                      </div>
+                      <LiveBarTrack
+                        ratio={1}
+                        barClassName="bg-rose-500/70 dark:bg-rose-400/65"
+                        heightClass="h-2.5"
+                      />
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between font-mono tabular-nums">
+                        <span className="text-indigo-600 dark:text-indigo-300">PulseStack Event-Based</span>
+                        <span>${formatNumber(pulsestackMonthly)} / mo</span>
+                      </div>
+                      <LiveBarTrack
+                        ratio={pulsestackMonthly / Math.max(1, legacyMtuMonthly)}
+                        barClassName="bg-indigo-500/80 dark:bg-indigo-400/80"
+                        heightClass="h-2.5"
+                      />
+                    </div>
                   </CardContent>
                 </Card>
               </div>
@@ -876,7 +1215,7 @@ export default function CommercialLandingPage() {
         </section>
 
         {/* 5. Comparison Matrix & Persona Value */}
-        <section id="comparison" className="border-b border-zinc-200 dark:border-white/10 py-20">
+        <section id="comparison" className="border-b border-zinc-200 dark:border-white/[0.08] py-16 md:py-20">
           <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-12">
             <div className="max-w-xl">
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -884,7 +1223,7 @@ export default function CommercialLandingPage() {
               </h2>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/40">
+            <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-zinc-200 dark:border-white/10 text-xs uppercase tracking-wider text-zinc-500">
@@ -959,7 +1298,7 @@ export default function CommercialLandingPage() {
                 return (
                   <Card
                     key={persona.title}
-                    className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/50 shadow-none"
+                    className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md shadow-none transition-colors hover:border-zinc-300 dark:hover:border-white/15"
                   >
                     <CardHeader>
                       <Icon className="size-5 text-zinc-700 dark:text-zinc-300 mb-1" />
@@ -981,7 +1320,7 @@ export default function CommercialLandingPage() {
         </section>
 
         {/* 6. Transparent Pricing */}
-        <section id="pricing" className="border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/20 py-20">
+        <section id="pricing" className="border-b border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#0d1017] py-16 md:py-20">
           <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-10">
             <div className="flex flex-col items-center text-center space-y-4">
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -1020,7 +1359,7 @@ export default function CommercialLandingPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 shadow-none">
+              <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md shadow-none">
                 <CardHeader>
                   <CardTitle className="text-lg">Developer Sandbox</CardTitle>
                   <CardDescription>Open self-hosted stack &amp; DuckDB Parquet</CardDescription>
@@ -1051,11 +1390,11 @@ export default function CommercialLandingPage() {
                 </CardContent>
               </Card>
 
-              <Card className="border-zinc-300 bg-white shadow-md dark:border-white/25 dark:bg-zinc-900/80 dark:shadow-none">
+              <Card className="border-indigo-500/35 bg-white shadow-md dark:border-indigo-400/35 dark:bg-[#131823]/90 backdrop-blur-md dark:shadow-[inset_0_1px_0_0_rgba(129,140,248,0.12)]">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-lg">Growth Cloud</CardTitle>
-                    <Badge className="border border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200">
+                    <Badge className="border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-400/15 dark:text-indigo-200">
                       Most Popular
                     </Badge>
                   </div>
@@ -1086,7 +1425,7 @@ export default function CommercialLandingPage() {
                 </CardContent>
               </Card>
 
-              <Card className="border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-950 shadow-none">
+              <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md shadow-none">
                 <CardHeader>
                   <CardTitle className="text-lg">Enterprise BYOC</CardTitle>
                   <CardDescription>Dedicated Snowflake + Multi-Region Kafka</CardDescription>
@@ -1134,7 +1473,7 @@ export default function CommercialLandingPage() {
                 return (
                   <div
                     key={item.q}
-                    className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-zinc-900/40"
+                    className="rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md"
                   >
                     <button
                       type="button"
@@ -1149,11 +1488,19 @@ export default function CommercialLandingPage() {
                         )}
                       />
                     </button>
-                    {isOpen && (
-                      <div className="border-t border-zinc-200 dark:border-white/10 px-4 py-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                        {item.a}
-                      </div>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={reduceMotion ? false : { opacity: 0, y: -4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
+                          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                          className="border-t border-zinc-200 dark:border-white/[0.08] px-4 py-3 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed"
+                        >
+                          {item.a}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
