@@ -9,6 +9,7 @@ import {
   Calculator,
   Check,
   ChevronDown,
+  Code2,
   Database,
   Filter,
   Lock,
@@ -31,7 +32,6 @@ import type {
   WarehouseStatusResponse,
 } from "@/lib/types";
 import { BrandMark } from "@/components/console-shell";
-import { BookDemoDialog } from "@/components/book-demo-dialog";
 import { HeroTopologyStage } from "@/components/hero-topology-stage";
 import {
   AnimatedNumber,
@@ -51,20 +51,20 @@ type TourTab = "audience" | "streaming" | "warehouse" | "governance";
 
 const FAQ_ITEMS = [
   {
-    q: "How is PulseStack different from legacy CDPs?",
-    a: "You pay per event instead of punitive MTU tiers, keeping hot OLTP in Postgres, streaming in Pinot, and cold history in Parquet or Snowflake.",
+    q: "Why split workloads across PostgreSQL, Apache Pinot, and Parquet?",
+    a: "Hot OLTP profiles and consent stay in partitioned Postgres + Redis, real-time behavioral funnels run on Pinot Star-Tree and Theta Sketches, and cold history compresses ~14.7x in Parquet or Snowflake.",
   },
   {
-    q: "Does this replace our existing PostgreSQL or Snowflake database?",
-    a: "No. Postgres stores active profiles and consent while Parquet/Snowflake compresses history ~14.7x and syncs scores back.",
+    q: "Does it run locally as well as in the cloud?",
+    a: "Yes. Run the full stack locally with Docker (Postgres, PgBouncer, Redis, Redpanda, Pinot, DuckDB Parquet) or deploy with Neon Postgres, Upstash Redis, and Snowflake.",
   },
   {
     q: "How fast does opt-out suppression take effect?",
-    a: "Immediately in the same ACID transaction across active campaign audiences, Kafka, and Pinot.",
+    a: "Immediately in the same ACID transaction across active campaign audiences, the transactional outbox, and Apache Pinot.",
   },
   {
-    q: "Can we test the platform before speaking with sales?",
-    a: "Yes. Open the live console to query segments, run streaming bursts, and inspect RFM cohorts immediately.",
+    q: "Can I inspect every API and pipeline live in the console?",
+    a: "Yes. Open the live console to query segments, simulate event bursts, inspect RFM cohorts, and test consent revocation in real time.",
   },
 ];
 
@@ -95,16 +95,9 @@ export default function CommercialLandingPage() {
   const [livePreview, setLivePreview] = useState<SegmentPreviewResult | null>(null);
   const [previewBusy, setPreviewBusy] = useState<boolean>(false);
 
-  // ROI Calculator State
+  // Capacity Estimator State
   const [monthlyEventsM, setMonthlyEventsM] = useState<number>(100); // Millions/month
   const [profilesK, setProfilesK] = useState<number>(250); // Thousands
-
-  // Pricing Billing Cycle
-  const [annualBilling, setAnnualBilling] = useState<boolean>(true);
-
-  // Lead Capture Modal State
-  const [demoOpen, setDemoOpen] = useState<boolean>(false);
-  const [demoPlan, setDemoPlan] = useState<string | undefined>(undefined);
 
   // FAQ Accordion
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -213,18 +206,12 @@ export default function CommercialLandingPage() {
     }
   };
 
-  const openDemoModal = (plan?: string) => {
-    setDemoPlan(plan);
-    setDemoOpen(true);
-  };
-
-  // Modeled ROI Math grounded in measured repository bytes/row (354.21 B PG vs 16.05 B Parquet)
+  // Modeled Storage Math grounded in measured repository bytes/row (354.21 B PG vs 16.05 B Parquet)
   const annualEvents = monthlyEventsM * 1_000_000 * 12;
   const monolithGb = Math.round((annualEvents * 354.21) / 1024 ** 3);
   const hybridParquetGb = Math.max(1, Math.round((annualEvents * 16.05) / 1024 ** 3));
-  const legacyMtuMonthly = Math.round(650 + profilesK * 8.5 + monthlyEventsM * 14);
-  const pulsestackMonthly = Math.round(390 + monthlyEventsM * 3.8);
-  const monthlySavings = Math.max(0, legacyMtuMonthly - pulsestackMonthly);
+  const storageSavedGb = Math.max(0, monolithGb - hybridParquetGb);
+  const storageReductionPct = Math.round((storageSavedGb / Math.max(1, monolithGb)) * 100);
 
   const dbOnline = health?.subsystems?.database?.status === "connected";
 
@@ -296,16 +283,13 @@ export default function CommercialLandingPage() {
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-zinc-600 dark:text-zinc-400 lg:flex">
             <a href="#interactive-tour" className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors">
-              Product Tour
+              Architecture Tour
             </a>
-            <a href="#roi" className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors">
-              ROI Calculator
+            <a href="#estimator" className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors">
+              Capacity Estimator
             </a>
             <a href="#comparison" className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors">
-              Why PulseStack
-            </a>
-            <a href="#pricing" className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors">
-              Pricing
+              Why 3-Tier
             </a>
             <a href="#faq" className="hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors">
               FAQ
@@ -316,26 +300,19 @@ export default function CommercialLandingPage() {
             <ThemeToggle />
             <Button
               nativeButton={false}
-              variant="ghost"
-              render={<Link href="/login" />}
-              className="hidden sm:inline-flex text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            >
-              Sign In
-            </Button>
-            <Button
               variant="outline"
-              onClick={() => openDemoModal()}
-              className="hidden md:inline-flex border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              size="sm"
+              render={
+                <a
+                  href="https://github.com/AnsFahad/customer-audience-engine"
+                  target="_blank"
+                  rel="noreferrer"
+                />
+              }
+              className="hidden sm:inline-flex gap-1.5 border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
             >
-              Book a Demo
-            </Button>
-            <Button
-              nativeButton={false}
-              render={<Link href="/signup" />}
-              variant="outline"
-              className="hidden sm:inline-flex border-indigo-500/35 bg-indigo-500/[0.08] text-indigo-700 hover:bg-indigo-500/[0.15] dark:border-indigo-400/25 dark:bg-indigo-400/[0.08] dark:text-indigo-200 dark:hover:bg-indigo-400/[0.15]"
-            >
-              Start Free
+              <Code2 className="size-3.5" />
+              <span>GitHub</span>
             </Button>
             <Button
               nativeButton={false}
@@ -371,36 +348,37 @@ export default function CommercialLandingPage() {
             >
               <div className="flex flex-col gap-3 text-sm font-medium text-zinc-700 dark:text-slate-200">
                 <a href="#interactive-tour" onClick={() => setMobileMenuOpen(false)}>
-                  Product Tour
+                  Architecture Tour
                 </a>
-                <a href="#roi" onClick={() => setMobileMenuOpen(false)}>
-                  ROI Calculator
+                <a href="#estimator" onClick={() => setMobileMenuOpen(false)}>
+                  Capacity Estimator
                 </a>
                 <a href="#comparison" onClick={() => setMobileMenuOpen(false)}>
-                  Why PulseStack
-                </a>
-                <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>
-                  Pricing
+                  Why 3-Tier
                 </a>
                 <a href="#faq" onClick={() => setMobileMenuOpen(false)}>
                   FAQ
                 </a>
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-zinc-200 dark:border-white/[0.08]">
-                  <Button nativeButton={false} size="sm" variant="outline" render={<Link href="/login" />}>
-                    Sign In
-                  </Button>
-                  <Button nativeButton={false} size="sm" variant="outline" render={<Link href="/signup" />}>
-                    Start Free
-                  </Button>
                   <Button
+                    nativeButton={false}
                     size="sm"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      openDemoModal();
-                    }}
-                    className="bg-indigo-600 text-white hover:bg-indigo-500"
+                    variant="outline"
+                    render={
+                      <a
+                        href="https://github.com/AnsFahad/customer-audience-engine"
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    }
+                    className="gap-1.5"
                   >
-                    Book a Demo
+                    <Code2 className="size-3.5" />
+                    <span>GitHub</span>
+                  </Button>
+                  <Button nativeButton={false} size="sm" render={<Link href="/console" />} className="gap-1.5">
+                    <span>Open Console</span>
+                    <ArrowRight className="size-3.5" />
                   </Button>
                 </div>
               </div>
@@ -417,7 +395,7 @@ export default function CommercialLandingPage() {
               <div className="space-y-5 lg:col-span-6">
                 <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-white/80 dark:border-indigo-400/20 dark:bg-[#11151d]/90 px-3 py-1 text-xs font-medium text-zinc-700 dark:text-slate-200 backdrop-blur-md">
                   <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
-                  <span>Composable CDP · Event-Based Pricing</span>
+                  <span>3-Tier Hybrid CDP · Postgres · Pinot · Parquet</span>
                 </div>
 
                 <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl lg:text-[3.25rem] leading-[1.08] min-h-[2.3em] sm:min-h-[2.2em]">
@@ -435,34 +413,42 @@ export default function CommercialLandingPage() {
                 </h1>
 
                 <p className="max-w-xl text-base text-zinc-600 dark:text-slate-400 sm:text-lg leading-relaxed">
-                  Sub-5ms segments, real-time Pinot funnels, and DuckDB or Snowflake propensity
-                  scoring—without MTU taxes.
+                  Sub-5ms Redis-cached segments, real-time streaming funnels, and DuckDB or
+                  Snowflake propensity scoring across partitioned PostgreSQL.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Button
+                    nativeButton={false}
                     size="lg"
-                    onClick={() => openDemoModal("Enterprise Architecture Demo")}
+                    render={<Link href="/console" />}
                     className="gap-2 bg-indigo-600 text-white hover:bg-indigo-500 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400"
                   >
-                    <span>Book a Live Demo</span>
+                    <Play className="size-4" />
+                    <span>Open Live Console</span>
                     <ArrowRight className="size-4" />
                   </Button>
                   <Button
                     nativeButton={false}
                     size="lg"
                     variant="outline"
-                    render={<Link href="/console" />}
+                    render={
+                      <a
+                        href="https://github.com/AnsFahad/customer-audience-engine"
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    }
                     className="gap-2 border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-white/15 dark:bg-[#11151d]/80 dark:text-slate-100 dark:hover:bg-[#171c26] backdrop-blur-md"
                   >
-                    <Play className="size-4 text-indigo-600 dark:text-indigo-300" />
-                    <span>Open Sandbox</span>
+                    <Code2 className="size-4 text-indigo-600 dark:text-indigo-300" />
+                    <span>View on GitHub</span>
                   </Button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs text-zinc-600 dark:text-slate-400">
                   <span className="flex items-center gap-1.5">
-                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Instant sandbox
+                    <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Partitioned Postgres + Redis
                   </span>
                   <span className="flex items-center gap-1.5">
                     <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Atomic GDPR opt-out
@@ -1053,19 +1039,19 @@ export default function CommercialLandingPage() {
           </motion.div>
         </section>
 
-        {/* 4. Interactive Cost & Storage ROI Calculator */}
-        <section id="roi" className="border-b border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#0d1017] py-16 md:py-20">
+        {/* 4. Interactive Storage & Capacity Estimator */}
+        <section id="estimator" className="border-b border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#0d1017] py-16 md:py-20">
           <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-10">
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
                 <Calculator className="size-3.5" />
-                <span>TCO Estimator</span>
+                <span>Capacity Estimator</span>
               </div>
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                Estimate your savings.
+                Model storage at scale.
               </h2>
               <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                Modeled from <code className="font-mono">354 B/row</code> Postgres vs <code className="font-mono">16.1 B/row</code> Parquet.
+                Extrapolated from measured <code className="font-mono">354.2 B/row</code> Postgres vs <code className="font-mono">16.1 B/row</code> ZSTD Parquet.
               </p>
             </div>
 
@@ -1115,12 +1101,11 @@ export default function CommercialLandingPage() {
                   </div>
 
                   <Button
-                    onClick={() =>
-                      openDemoModal(`Custom ROI (${monthlyEventsM}M events / mo)`)
-                    }
+                    nativeButton={false}
+                    render={<Link href="/console/warehouse" />}
                     className="w-full gap-2 bg-zinc-950 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
                   >
-                    <span>Request Custom Proposal</span>
+                    <span>Inspect Warehouse &amp; Reverse-ETL</span>
                     <ArrowRight className="size-4" />
                   </Button>
                 </CardContent>
@@ -1131,15 +1116,15 @@ export default function CommercialLandingPage() {
                   <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
                     <CardHeader className="pb-2">
                       <CardDescription className="text-xs uppercase tracking-wider">
-                        Est. Monthly Savings
+                        Storage Reclaimed
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-300">
-                        ${formatNumber(monthlySavings)}
+                        {formatNumber(storageSavedGb)} GiB
                       </div>
                       <p className="mt-1 text-xs text-zinc-500">
-                        vs ~${formatNumber(legacyMtuMonthly)}/mo MTU CDP
+                        offloaded from OLTP RAM
                       </p>
                     </CardContent>
                   </Card>
@@ -1147,7 +1132,7 @@ export default function CommercialLandingPage() {
                   <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
                     <CardHeader className="pb-2">
                       <CardDescription className="text-xs uppercase tracking-wider">
-                        Annual Archive Size
+                        ZSTD Archive Size
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -1163,15 +1148,15 @@ export default function CommercialLandingPage() {
                   <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
                     <CardHeader className="pb-2">
                       <CardDescription className="text-xs uppercase tracking-wider">
-                        Annual Savings
+                        Annual Events
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
-                        ${formatNumber(monthlySavings * 12)}
+                        {((monthlyEventsM * 12) / 1000).toFixed(2)}B
                       </div>
                       <p className="mt-1 text-xs text-zinc-500">
-                        Zero warehouse lock-in
+                        across {formatNumber(profilesK * 1000)} profiles
                       </p>
                     </CardContent>
                   </Card>
@@ -1180,15 +1165,15 @@ export default function CommercialLandingPage() {
                 <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d] shadow-none">
                   <CardContent className="space-y-3.5 p-5">
                     <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-slate-400">
-                      <span>Live Cost &amp; Storage Comparison</span>
+                      <span>Annual Storage Footprint Comparison</span>
                       <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
-                        {Math.round((monthlySavings / Math.max(1, legacyMtuMonthly)) * 100)}% lower TCO
+                        {storageReductionPct}% smaller footprint
                       </span>
                     </div>
                     <div className="space-y-2 text-xs">
                       <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500 dark:text-slate-400">Legacy MTU CDP</span>
-                        <span>${formatNumber(legacyMtuMonthly)} / mo</span>
+                        <span className="text-zinc-500 dark:text-slate-400">Single-Node Postgres Row Store</span>
+                        <span>{formatNumber(monolithGb)} GiB</span>
                       </div>
                       <LiveBarTrack
                         ratio={1}
@@ -1198,11 +1183,11 @@ export default function CommercialLandingPage() {
                     </div>
                     <div className="space-y-2 text-xs">
                       <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-indigo-600 dark:text-indigo-300">PulseStack Event-Based</span>
-                        <span>${formatNumber(pulsestackMonthly)} / mo</span>
+                        <span className="text-indigo-600 dark:text-indigo-300">3-Tier ZSTD Parquet / Snowflake</span>
+                        <span>{formatNumber(hybridParquetGb)} GiB</span>
                       </div>
                       <LiveBarTrack
-                        ratio={pulsestackMonthly / Math.max(1, legacyMtuMonthly)}
+                        ratio={hybridParquetGb / Math.max(1, monolithGb)}
                         barClassName="bg-indigo-500/80 dark:bg-indigo-400/80"
                         heightClass="h-2.5"
                       />
@@ -1219,7 +1204,7 @@ export default function CommercialLandingPage() {
           <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-12">
             <div className="max-w-xl">
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                Why PulseStack
+                Why 3-Tier Architecture
               </h2>
             </div>
 
@@ -1228,14 +1213,14 @@ export default function CommercialLandingPage() {
                 <thead>
                   <tr className="border-b border-zinc-200 dark:border-white/10 text-xs uppercase tracking-wider text-zinc-500">
                     <th className="p-4">Capability</th>
-                    <th className="p-4">Legacy CDP</th>
+                    <th className="p-4">Legacy Batch CDP</th>
                     <th className="p-4">Postgres Only</th>
-                    <th className="p-4 text-zinc-950 dark:text-zinc-100">PulseStack</th>
+                    <th className="p-4 text-zinc-950 dark:text-zinc-100">PulseStack 3-Tier</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-white/10">
                   {[
-                    ["Pricing", "MTU tiers", "Oversized RDS", "Event-based"],
+                    ["Retention", "Slow batch jobs", "DELETE autovacuum bloat", "Instant DROP TABLE"],
                     ["Live Reach", "Batch rollups", "Slow DISTINCT locks", "Pinot Theta Sketch"],
                     ["Opt-Out", "Async webhooks", "Manual scripts", "Atomic suppression"],
                     ["4B Event Store", "Vendor lock-in", "1.29+ TiB", "~59.8 GiB Parquet"],
@@ -1268,16 +1253,16 @@ export default function CommercialLandingPage() {
               {[
                 {
                   icon: Users,
-                  title: "Growth Teams",
+                  title: "Audience Workflows",
                   points: [
-                    "No-code segmentation",
+                    "Rule-based segmentation",
                     "Live conversion funnels",
                     "ML propensity & CSV export",
                   ],
                 },
                 {
                   icon: Zap,
-                  title: "Data Engineers",
+                  title: "Data Engineering",
                   points: [
                     "Outbox Relay + DLQ",
                     "Snowflake or Parquet",
@@ -1290,7 +1275,7 @@ export default function CommercialLandingPage() {
                   points: [
                     "Atomic opt-out cascade",
                     "Idempotent event keys",
-                    "Self-hostable VPC deploy",
+                    "Docker & cloud-ready stack",
                   ],
                 },
               ].map((persona) => {
@@ -1319,146 +1304,7 @@ export default function CommercialLandingPage() {
           </div>
         </section>
 
-        {/* 6. Transparent Pricing */}
-        <section id="pricing" className="border-b border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#0d1017] py-16 md:py-20">
-          <div className="mx-auto max-w-7xl px-4 md:px-6 space-y-10">
-            <div className="flex flex-col items-center text-center space-y-4">
-              <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                Event-Based Pricing
-              </h2>
-              <p className="max-w-md text-sm text-zinc-600 dark:text-zinc-400">
-                Self-host free or deploy managed cloud.
-              </p>
-
-              <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-900 p-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setAnnualBilling(false)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 font-medium transition-colors",
-                    !annualBilling
-                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400"
-                  )}
-                >
-                  Monthly
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAnnualBilling(true)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 font-medium transition-colors",
-                    annualBilling
-                      ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400"
-                  )}
-                >
-                  Annual <span className="text-emerald-600 dark:text-emerald-400">(-20%)</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md shadow-none">
-                <CardHeader>
-                  <CardTitle className="text-lg">Developer Sandbox</CardTitle>
-                  <CardDescription>Open self-hosted stack &amp; DuckDB Parquet</CardDescription>
-                  <div className="pt-3 font-mono text-3xl font-semibold tabular-nums">
-                    $0 <span className="text-sm font-normal text-zinc-500">/ forever</span>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <ul className="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-emerald-500 shrink-0" /> Up to 10M+ Parquet events
-                    </li>
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-emerald-500 shrink-0" /> Full Redpanda + Pinot OLAP
-                    </li>
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-emerald-500 shrink-0" /> Cursor APIs &amp; CSV exports
-                    </li>
-                  </ul>
-                  <Button
-                    nativeButton={false}
-                    render={<Link href="/signup" />}
-                    variant="outline"
-                    className="w-full border-zinc-200 dark:border-white/10"
-                  >
-                    Create Free Workspace
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="border-indigo-500/35 bg-white shadow-md dark:border-indigo-400/35 dark:bg-[#131823]/90 backdrop-blur-md dark:shadow-[inset_0_1px_0_0_rgba(129,140,248,0.12)]">
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-lg">Growth Cloud</CardTitle>
-                    <Badge className="border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-400/15 dark:text-indigo-200">
-                      Most Popular
-                    </Badge>
-                  </div>
-                  <CardDescription>Managed PgBouncer, Redis 7 &amp; Pinot nodes</CardDescription>
-                  <div className="pt-3 font-mono text-3xl font-semibold tabular-nums">
-                    ${annualBilling ? "390" : "490"}{" "}
-                    <span className="text-sm font-normal text-zinc-500">/ month</span>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <ul className="space-y-2 text-sm text-zinc-700 dark:text-zinc-200">
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-emerald-600 dark:text-emerald-400/80 shrink-0" /> 100M monthly events included
-                    </li>
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-emerald-600 dark:text-emerald-400/80 shrink-0" /> Hourly Reverse-ETL ML scoring
-                    </li>
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-emerald-600 dark:text-emerald-400/80 shrink-0" /> GDPR opt-out cascade &amp; DLQ alerts
-                    </li>
-                  </ul>
-                  <Button
-                    onClick={() => openDemoModal("Growth Cloud")}
-                    className="w-full bg-zinc-950 text-zinc-50 hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200"
-                  >
-                    Start 14-Day Growth Trial
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card className="border-zinc-200 dark:border-white/[0.08] bg-white dark:bg-[#11151d]/75 backdrop-blur-md shadow-none">
-                <CardHeader>
-                  <CardTitle className="text-lg">Enterprise BYOC</CardTitle>
-                  <CardDescription>Dedicated Snowflake + Multi-Region Kafka</CardDescription>
-                  <div className="pt-3 font-mono text-3xl font-semibold tabular-nums">
-                    Custom <span className="text-sm font-normal text-zinc-500">/ annual</span>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <ul className="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-zinc-500 dark:text-zinc-400 shrink-0" /> 4B+ event horizon on S3 / Snowflake
-                    </li>
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-zinc-500 dark:text-zinc-400 shrink-0" /> VPC peering, SAML SSO &amp; RBAC
-                    </li>
-                    <li className="flex gap-2">
-                      <Check className="size-4 text-zinc-500 dark:text-zinc-400 shrink-0" /> 99.99% ingestion &amp; outbox SLA
-                    </li>
-                  </ul>
-                  <Button
-                    variant="outline"
-                    onClick={() => openDemoModal("Enterprise BYOC")}
-                    className="w-full border-zinc-200 dark:border-white/10"
-                  >
-                    Talk to Solutions Architect
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </section>
-
-        {/* 7. FAQ + Final Conversion Banner */}
+        {/* 6. FAQ + Live Console Banner */}
         <section id="faq" className="py-20">
           <div className="mx-auto max-w-4xl px-4 md:px-6 space-y-12">
             <div className="text-center">
@@ -1510,27 +1356,36 @@ export default function CommercialLandingPage() {
             <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-950 text-zinc-50 dark:bg-zinc-900 p-8 md:p-10 text-center space-y-5">
               <Sparkles className="size-6 text-zinc-300 mx-auto" />
               <h3 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                Ready to ship faster audiences?
+                Explore the live engineering console.
               </h3>
               <p className="max-w-md mx-auto text-sm text-zinc-400">
-                Book a walkthrough or test the live sandbox now.
+                Query sub-5ms segments, simulate event bursts, and inspect Reverse-ETL ML scoring directly.
               </p>
               <div className="flex flex-wrap justify-center gap-3">
                 <Button
+                  nativeButton={false}
                   size="lg"
-                  onClick={() => openDemoModal("Bottom CTA Demo")}
-                  className="bg-zinc-50 text-zinc-950 hover:bg-zinc-200"
+                  render={<Link href="/console" />}
+                  className="gap-2 bg-zinc-50 text-zinc-950 hover:bg-zinc-200"
                 >
-                  Book Live Demo
+                  <span>Open Live Console</span>
+                  <ArrowRight className="size-4" />
                 </Button>
                 <Button
                   nativeButton={false}
                   size="lg"
                   variant="outline"
-                  render={<Link href="/console" />}
-                  className="border-white/20 bg-transparent text-zinc-50 hover:bg-white/10"
+                  render={
+                    <a
+                      href="https://github.com/AnsFahad/customer-audience-engine"
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  }
+                  className="gap-2 border-white/20 bg-transparent text-zinc-50 hover:bg-white/10"
                 >
-                  Open Live Sandbox
+                  <Code2 className="size-4" />
+                  <span>View Source on GitHub</span>
                 </Button>
               </div>
             </div>
@@ -1542,39 +1397,38 @@ export default function CommercialLandingPage() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row md:px-6">
           <div className="flex items-center gap-2">
             <BrandMark className="size-5" />
-            <span>PulseStack CDP · Composable Real-Time Audience Engine</span>
+            <span>PulseStack CDP · 3-Tier Real-Time Audience Engine</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/console" className="hover:text-zinc-950 dark:hover:text-zinc-200">
               Audience Builder
             </Link>
-            <Link href="/console/integrations" className="hover:text-zinc-950 dark:hover:text-zinc-200">
-              Integrations &amp; SDK
+            <Link href="/console/realtime" className="hover:text-zinc-950 dark:hover:text-zinc-200">
+              Live Funnels
             </Link>
-            <Link href="/login" className="hover:text-zinc-950 dark:hover:text-zinc-200">
-              Sign In
+            <Link href="/console/warehouse" className="hover:text-zinc-950 dark:hover:text-zinc-200">
+              Propensity &amp; RFM
             </Link>
-            <Link href="/signup" className="hover:text-zinc-950 dark:hover:text-zinc-200">
-              Start Free
+            <Link href="/console/customers" className="hover:text-zinc-950 dark:hover:text-zinc-200">
+              Customer Directory
             </Link>
+            <a
+              href="https://github.com/AnsFahad/customer-audience-engine"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-zinc-950 dark:hover:text-zinc-200"
+            >
+              GitHub
+            </a>
             <Link href="/privacy" className="hover:text-zinc-950 dark:hover:text-zinc-200">
               Privacy Policy
             </Link>
             <Link href="/terms" className="hover:text-zinc-950 dark:hover:text-zinc-200">
               Terms
             </Link>
-            <button
-              type="button"
-              onClick={() => openDemoModal()}
-              className="hover:text-zinc-950 dark:hover:text-zinc-200"
-            >
-              Contact Sales
-            </button>
           </div>
         </div>
       </footer>
-
-      <BookDemoDialog open={demoOpen} onOpenChange={setDemoOpen} defaultPlan={demoPlan} />
     </div>
   );
 }
