@@ -126,11 +126,60 @@ def test_pinot_sanitization_and_sql_generation(client: TestClient, monkeypatch):
 
     settings = get_settings()
     monkeypatch.setattr(settings, "PINOT_ENABLED", False)
-    res_disabled = client.post(
-        "/api/v1/analytics/realtime/audience-count",
-        json={"product_category": "Electronics", "activity_days": 30},
+
+    # Direct PinotClient must still refuse queries when PINOT_ENABLED=False
+    with pytest.raises(RuntimeError, match="PINOT_ENABLED=False"):
+        PinotClient().query_sql("SELECT 1")
+
+    # Seed sample profile + events and verify SQL fallback powers /analytics/realtime/* when Pinot is off
+    cust_res = client.post(
+        "/api/v1/customers",
+        json={
+            "email": "funnel.fallback@example.com",
+            "first_name": "Funnel",
+            "last_name": "Fallback",
+            "country": "IN",
+            "city": "Bengaluru",
+            "consent_email": True,
+        },
     )
-    assert res_disabled.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    assert cust_res.status_code == status.HTTP_201_CREATED
+    cid = cust_res.json()["id"]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for ek, etype, val in [
+        ("evt_fb_1", "VIEW_PRODUCT", "0.00"),
+        ("evt_fb_2", "ADD_TO_CART", "0.00"),
+    ]:
+        ev_r = client.post(
+            "/api/v1/events",
+            json={
+                "event_key": ek,
+                "customer_id": cid,
+                "event_type": etype,
+                "event_timestamp": now_iso,
+                "monetary_value": val,
+                "event_payload": {"category": "Electronics"},
+            },
+        )
+        assert ev_r.status_code == status.HTTP_201_CREATED
+
+    res_fallback_aud = client.post(
+        "/api/v1/analytics/realtime/audience-count",
+        json={"city": "Bengaluru", "product_category": "Electronics", "activity_days": 30},
+    )
+    assert res_fallback_aud.status_code == status.HTTP_200_OK
+    fb_aud = res_fallback_aud.json()
+    assert fb_aud["estimated_audience"] == 1
+    assert fb_aud["matching_events"] == 2
+    assert fb_aud["engine"].endswith("_fallback")
+    assert fb_aud["algorithm"] == "exact_sql_set_diff"
+
+    res_fallback_fun = client.get("/api/v1/analytics/realtime/funnel?category=Electronics&window_minutes=60")
+    assert res_fallback_fun.status_code == status.HTTP_200_OK
+    fb_fun = res_fallback_fun.json()
+    assert fb_fun["counts"] == {"VIEW_PRODUCT": 1, "ADD_TO_CART": 1, "PURCHASE": 0}
+    assert fb_fun["conversion_rates"]["view_to_cart"] == 1.0
+    assert fb_fun["ingestion_lag_ms"] is not None
 
     monkeypatch.setattr(settings, "PINOT_ENABLED", True)
 

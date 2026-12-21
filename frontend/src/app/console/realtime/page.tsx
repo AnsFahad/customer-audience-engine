@@ -171,6 +171,8 @@ export default function ConsoleRealtimePage() {
     return () => window.clearInterval(id);
   }, [autoPoll, runQueries]);
 
+  const isPinotEngine = audienceData?.engine === "apache_pinot";
+
   const handleTrafficBurst = async () => {
     setBurstRunning(true);
     const nowIso = new Date().toISOString();
@@ -178,29 +180,53 @@ export default function ConsoleRealtimePage() {
     const eventPool: EventType[] = ["VIEW_PRODUCT", "VIEW_PRODUCT", "ADD_TO_CART", "PURCHASE"];
 
     try {
-      const batch = Array.from({ length: 100 }, (_, idx) => {
-        const etype = eventPool[idx % eventPool.length];
-        return api.ingestEventAsync({
-          event_key: `ui_burst_${runSeed}_${idx}`,
-          customer_id: (idx % 50) + 1,
-          event_type: etype,
-          event_timestamp: nowIso,
-          monetary_value: etype === "PURCHASE" ? 129.0 : 0,
-          event_payload: {
-            category,
-            sku: `${category.slice(0, 3).toUpperCase()}-${100 + idx}`,
-            source: "nextjs-burst",
-          },
+      if (isPinotEngine) {
+        const batch = Array.from({ length: 100 }, (_, idx) => {
+          const etype = eventPool[idx % eventPool.length];
+          return api.ingestEventAsync({
+            event_key: `ui_burst_${runSeed}_${idx}`,
+            customer_id: (idx % 50) + 1,
+            event_type: etype,
+            event_timestamp: nowIso,
+            monetary_value: etype === "PURCHASE" ? 129.0 : 0,
+            event_payload: {
+              category,
+              sku: `${category.slice(0, 3).toUpperCase()}-${100 + idx}`,
+              source: "nextjs-burst",
+            },
+          });
         });
-      });
 
-      const results = await Promise.all(batch);
-      toast.success(
-        `Streamed ${results.length} events to Redpanda (${results[0]?.topic ?? "cdp.events.raw"}). Refreshing metrics...`
-      );
-      window.setTimeout(() => {
+        const results = await Promise.all(batch);
+        toast.success(
+          `Streamed ${results.length} events to Redpanda (${results[0]?.topic ?? "cdp.events.raw"}). Refreshing metrics...`
+        );
+        window.setTimeout(() => {
+          void runQueries();
+        }, 2000);
+      } else {
+        const batch = Array.from({ length: 20 }, (_, idx) => {
+          const etype = eventPool[idx % eventPool.length];
+          return api.ingestEventSync({
+            event_key: `ui_burst_${runSeed}_${idx}`,
+            customer_id: (idx % 50) + 1,
+            event_type: etype,
+            event_timestamp: nowIso,
+            monetary_value: etype === "PURCHASE" ? 129.0 : 0,
+            event_payload: {
+              category,
+              sku: `${category.slice(0, 3).toUpperCase()}-${100 + idx}`,
+              source: "nextjs-sync-burst",
+            },
+          });
+        });
+
+        const results = await Promise.all(batch);
+        toast.success(
+          `Ingested ${results.length} live events into PostgreSQL. Refreshing funnel...`
+        );
         void runQueries();
-      }, 2000);
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.detail : "Failed to publish event burst");
     } finally {
@@ -217,12 +243,24 @@ export default function ConsoleRealtimePage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Live Funnels &amp; Streaming Reach
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              Live Funnels &amp; Streaming Reach
+            </h1>
+            {audienceData && (
+              <Badge
+                variant="outline"
+                className="font-mono text-[10px] uppercase tracking-wider border-zinc-300 bg-zinc-100 text-zinc-700 dark:border-white/15 dark:bg-white/[0.04] dark:text-slate-300"
+              >
+                {isPinotEngine ? "Apache Pinot OLAP" : "PostgreSQL Live Fallback"}
+              </Badge>
+            )}
+          </div>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             {devTelemetry
-              ? "Pinot Theta Sketch & Star-Tree over Redpanda."
+              ? isPinotEngine
+                ? "Pinot Theta Sketch & Star-Tree over Redpanda."
+                : "Exact SQL funnel & set-diff fallback (PINOT_ENABLED=False)."
               : "Live product-to-purchase funnels and real-time audience reach."}
           </p>
         </div>
@@ -247,7 +285,7 @@ export default function ConsoleRealtimePage() {
             className="gap-2 border-zinc-300 bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:bg-white/[0.1]"
           >
             {burstRunning ? <Loader2 className="size-4 animate-spin" /> : <Flame className="size-4" />}
-            <span>Simulate Live Burst (100 Events)</span>
+            <span>{isPinotEngine ? "Simulate Live Burst (100 Events)" : "Simulate Live Burst (20 Events)"}</span>
           </Button>
           <Button
             onClick={() => void runQueries()}
@@ -311,7 +349,7 @@ export default function ConsoleRealtimePage() {
         <Card className="border-zinc-200 bg-white/95 dark:border-white/[0.08] dark:bg-[#11151d]/80 backdrop-blur-sm shadow-xs dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs uppercase tracking-wider text-zinc-500">
-              <span>{devTelemetry ? "Pinot Server Time" : "Stream Latency"}</span>
+              <span>{devTelemetry ? (isPinotEngine ? "Pinot Server Time" : "SQL Query Time") : "Stream Latency"}</span>
               <Cpu className="size-4 text-zinc-400" />
             </CardDescription>
           </CardHeader>
@@ -490,7 +528,7 @@ export default function ConsoleRealtimePage() {
             {streamHistory.length > 0 && (
               <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-zinc-950/60 p-3.5">
                 <div className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  <span>Live Pinot OLAP Query Trace (ms)</span>
+                  <span>{isPinotEngine ? "Live Pinot OLAP Query Trace (ms)" : "Live Funnel SQL Query Trace (ms)"}</span>
                   <span className="font-mono text-[10px] text-zinc-400">
                     {autoPoll ? "auto-polling 5s" : "manual snapshot"}
                   </span>
