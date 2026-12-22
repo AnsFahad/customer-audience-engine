@@ -49,7 +49,7 @@ export function HeroTopologyFallback2D({
 }) {
   return (
     <div className="relative flex h-full w-full flex-col justify-center gap-2.5 px-4 pt-12 pb-4">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(129,140,248,0.14),transparent_65%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(255,255,255,0.06),transparent_65%)]" />
       {(["stream", "segment", "warehouse"] as const).map((tier, idx) => {
         const meta = TIER_META[tier];
         const Icon = meta.icon;
@@ -62,16 +62,16 @@ export function HeroTopologyFallback2D({
             className={cn(
               "relative z-10 flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer backdrop-blur-md",
               active
-                ? "border-indigo-400/45 bg-indigo-500/[0.12] dark:border-indigo-400/45 dark:bg-indigo-400/[0.12]"
-                : "border-zinc-200 bg-white/80 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[#11151d]/75 dark:hover:border-white/20"
+                ? "border-zinc-400 bg-zinc-100/90 dark:border-white/20 dark:bg-[#191a1c]"
+                : "border-zinc-200 bg-white/80 hover:border-zinc-300 dark:border-white/[0.08] dark:bg-[#141516]/80 dark:hover:border-white/15"
             )}
           >
             <div
               className={cn(
                 "flex size-8 shrink-0 items-center justify-center rounded-lg border",
                 active
-                  ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-600 dark:text-indigo-200"
-                  : "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-white/10 dark:bg-[#090b10] dark:text-slate-400"
+                  ? "border-zinc-300 bg-zinc-950 text-white dark:border-white/15 dark:bg-[#f7f8f8] dark:text-[#08090a]"
+                  : "border-zinc-200 bg-zinc-100 text-zinc-600 dark:border-white/10 dark:bg-[#0f1011] dark:text-[#8a8f98]"
               )}
             >
               <Icon className="size-4" />
@@ -84,16 +84,14 @@ export function HeroTopologyFallback2D({
                     "shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] tabular-nums whitespace-nowrap",
                     idx === 1
                       ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                      : idx === 0
-                        ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                        : "bg-indigo-500/10 text-indigo-700 dark:text-indigo-200"
+                      : "bg-zinc-200/70 text-zinc-700 dark:bg-white/[0.06] dark:text-[#d0d6e0]"
                   )}
                 >
                   {meta.metric}
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-slate-400">
-                <span className="font-mono text-[10px] text-zinc-500 dark:text-slate-300">
+              <p className="mt-0.5 truncate text-[11px] text-zinc-600 dark:text-[#8a8f98]">
+                <span className="font-mono text-[10px] text-zinc-500 dark:text-[#d0d6e0]">
                   {meta.engine}
                 </span>
                 {" · "}
@@ -185,19 +183,19 @@ export function HeroTopologyStage({
       ref={containerRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className="relative min-h-[360px] md:h-[420px] w-full overflow-hidden rounded-2xl border border-zinc-200 dark:border-white/[0.1] bg-white/80 dark:bg-[#0d1118]/90 backdrop-blur-md shadow-lg dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+      className="relative min-h-[360px] md:h-[400px] w-full overflow-hidden rounded-2xl border border-zinc-200 dark:border-white/[0.09] bg-white/90 dark:bg-[#0f1011] backdrop-blur-md shadow-[0_20px_70px_-24px_rgba(0,0,0,0.16)] dark:shadow-[0_24px_80px_-28px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.07)]"
     >
       {/* Top Glass HUD Status */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 py-3">
-        <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-zinc-200 dark:border-white/10 bg-white/85 dark:bg-[#090b10]/80 px-2.5 py-1 text-[11px] font-medium backdrop-blur-md">
-          <LivePulseDot state={dbOnline ? "healthy" : "degraded"} />
-          <span className="font-mono text-zinc-700 dark:text-slate-200">
+        <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-zinc-200 dark:border-white/[0.09] bg-white/85 dark:bg-[#141516]/85 px-2.5 py-1 text-[11px] font-medium backdrop-blur-md">
+          <LivePulseDot state={dbOnline ? "healthy" : "disabled"} />
+          <span className="font-mono text-zinc-700 dark:text-[#d0d6e0]">
             {show3D ? "3D TOPOLOGY · LIVE" : "3-TIER TOPOLOGY"}
           </span>
         </div>
 
-        <div className="rounded-full border border-zinc-200 dark:border-white/10 bg-white/85 dark:bg-[#090b10]/80 px-2.5 py-1 font-mono text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300 backdrop-blur-md">
-          {compressionMultiplier.toFixed(2)}x ZSTD
+        <div className="rounded-full border border-zinc-200 dark:border-white/[0.09] bg-white/85 dark:bg-[#141516]/85 px-2.5 py-1 font-mono text-[11px] tabular-nums text-zinc-700 dark:text-[#d0d6e0] backdrop-blur-md">
+          {compressionMultiplier.toFixed(2)}× ZSTD
         </div>
       </div>
 
@@ -217,7 +215,7 @@ export function HeroTopologyStage({
 
       {/* Bottom Glassmorphic Tier Selector Overlay */}
       {show3D && (
-        <div className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-zinc-200 dark:border-white/10 bg-white/85 dark:bg-[#090b10]/80 p-2.5 backdrop-blur-md">
+        <div className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-zinc-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#141516]/90 p-2 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               {(["stream", "segment", "warehouse"] as const).map((tier) => (
@@ -228,8 +226,8 @@ export function HeroTopologyStage({
                   className={cn(
                     "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer",
                     activeTier === tier
-                      ? "bg-indigo-600 text-white dark:bg-indigo-500/85"
-                      : "text-zinc-600 hover:bg-zinc-100 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-100"
+                      ? "bg-zinc-950 text-white dark:bg-[#f7f8f8] dark:text-[#08090a]"
+                      : "text-zinc-600 hover:bg-zinc-100 dark:text-[#8a8f98] dark:hover:bg-white/[0.06] dark:hover:text-[#d0d6e0]"
                   )}
                 >
                   {TIER_META[tier].label}
@@ -237,8 +235,8 @@ export function HeroTopologyStage({
               ))}
             </div>
             <div className="flex items-center gap-2 font-mono text-[11px]">
-              <span className="text-zinc-500 dark:text-slate-400">{activeInfo.engine}</span>
-              <span className="text-indigo-600 dark:text-indigo-300 font-semibold">
+              <span className="text-zinc-500 dark:text-[#8a8f98]">{activeInfo.engine}</span>
+              <span className="text-zinc-950 dark:text-[#f7f8f8] font-semibold">
                 {activeInfo.metric}
               </span>
             </div>

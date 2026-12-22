@@ -63,12 +63,12 @@ export function TypewriterText({
   const visible = reduceMotion ? (phrases[0] ?? "") : activePhrase.slice(0, charCount);
 
   return (
-    <span className={cn("inline-flex items-baseline", className)}>
+    <span className={cn("inline", className)}>
       <span>{visible}</span>
       {!reduceMotion && (
         <motion.span
           aria-hidden="true"
-          className="ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.08em] bg-current"
+          className="ml-0.5 inline-block h-[0.88em] w-[2px] align-[-0.08em] bg-current"
           animate={{ opacity: [1, 0, 1] }}
           transition={{ duration: 0.95, repeat: Infinity, ease: "easeInOut" }}
         />
@@ -507,7 +507,7 @@ export function LiveColumnChart({
                 <motion.div
                   className={cn(
                     "w-full rounded-t-md transition-opacity",
-                    item.barClass ?? "bg-indigo-500/75 dark:bg-indigo-400/75",
+                    item.barClass ?? "bg-emerald-600/80 dark:bg-emerald-400/75",
                     hovered !== null && !isHovered && "opacity-45"
                   )}
                   style={{ height: "100%", transformOrigin: "bottom center" }}

@@ -98,10 +98,10 @@ function TopologyScene({
     const streamMesh = streamMeshRef.current;
     if (streamMesh) {
       const palette = [
-        new THREE.Color("#38bdf8"), // VIEW_PRODUCT
-        new THREE.Color("#818cf8"), // ADD_TO_CART
-        new THREE.Color("#34d399"), // PURCHASE
-        new THREE.Color("#94a3b8"), // EMAIL_OPEN
+        new THREE.Color("#e4e4e7"), // VIEW_PRODUCT (silver-platinum)
+        new THREE.Color("#94a3b8"), // ADD_TO_CART (cool steel)
+        new THREE.Color("#34d399"), // PURCHASE (subtle emerald)
+        new THREE.Color("#71717a"), // EMAIL_OPEN (zinc)
       ];
       for (let i = 0; i < STREAM_COUNT; i++) {
         streamMesh.setColorAt(i, palette[i % palette.length]);
@@ -112,7 +112,7 @@ function TopologyScene({
     const cohortMesh = cohortMeshRef.current;
     if (cohortMesh) {
       const activeCol = new THREE.Color("#34d399");
-      const intentCol = new THREE.Color("#818cf8");
+      const intentCol = new THREE.Color("#e4e4e7");
       const mutedCol = new THREE.Color("#64748b");
       for (let i = 0; i < COHORT_COUNT; i++) {
         cohortMesh.setColorAt(i, i % 5 === 0 ? mutedCol : i % 2 === 0 ? intentCol : activeCol);
@@ -283,13 +283,13 @@ function TopologyScene({
   return (
     <group ref={rootRef} position={[0, 0.25, 0]}>
       <ambientLight intensity={0.65} />
-      <pointLight position={[3.5, 4, 4]} intensity={1.8} color="#a5b4fc" />
-      <pointLight position={[-3.5, -2.5, 2]} intensity={1.2} color="#6ee7b7" />
+      <pointLight position={[3.5, 4, 4]} intensity={1.7} color="#f4f4f5" />
+      <pointLight position={[-3.5, -2.5, 2]} intensity={1.1} color="#6ee7b7" />
 
       {/* Tier 1: Outer Event Ingestion Stream Ring */}
       <mesh rotation={[Math.PI / 2 - 0.22, 0.12, 0]} position={[0, 0.35, 0]}>
         <torusGeometry ref={ringGeoRef} args={[2.26, 0.01, 8, 96]} />
-        <meshBasicMaterial ref={ringMatRef} color="#38bdf8" transparent opacity={0.25} />
+        <meshBasicMaterial ref={ringMatRef} color="#94a3b8" transparent opacity={0.28} />
       </mesh>
       <instancedMesh ref={streamMeshRef} args={[undefined, undefined, STREAM_COUNT]}>
         <sphereGeometry ref={streamGeoRef} args={[0.038, 8, 8]} />
@@ -299,7 +299,7 @@ function TopologyScene({
       {/* Tier 2: Hot Audience Segmentation Lattice */}
       <mesh ref={coreWireRef} position={[0, 0.1, 0]}>
         <icosahedronGeometry ref={coreGeoRef} args={[1.1, 1]} />
-        <meshBasicMaterial ref={coreMatRef} color="#818cf8" wireframe transparent opacity={0.28} />
+        <meshBasicMaterial ref={coreMatRef} color="#d4d4d8" wireframe transparent opacity={0.24} />
       </mesh>
       <instancedMesh ref={cohortMeshRef} args={[undefined, undefined, COHORT_COUNT]}>
         <sphereGeometry ref={cohortGeoRef} args={[0.052, 10, 10]} />

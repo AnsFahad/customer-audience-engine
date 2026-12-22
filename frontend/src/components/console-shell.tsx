@@ -109,18 +109,18 @@ export function BrandMark({ className }: { className?: string }) {
       />
       <path
         d="M16 6L25 11.2V20.8L16 26L7 20.8V11.2L16 6Z"
-        stroke="#818cf8"
+        stroke="#34d399"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
       <path
         d="M16 6V16M16 16L25 11.2M16 16L7 11.2M16 16V26"
-        stroke="#38bdf8"
+        stroke="#a1a1aa"
         strokeOpacity="0.65"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="16" r="2.2" fill="#818cf8" />
+      <circle cx="16" cy="16" r="2.2" fill="#34d399" />
     </svg>
   );
 }
