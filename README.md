@@ -11,8 +11,8 @@ PulseStack collects live behavioral & checkout events, segments consented custom
 ![Apache Pinot](https://img.shields.io/badge/Apache_Pinot-1.2.0_OLAP-E25A1C)
 ![Tests](https://img.shields.io/badge/Tests-63%2F63_Passing_(SQLite_%26_PG)-22C55E)
 
+🌐**Live Console:** [customer-audience-engine.vercel.app](https://customer-audience-engine.vercel.app)
 ---
-> 🌐 **Live Website:** [https://customer-audience-engine.vercel.app](customer-audience-engine.vercel.app)
 
 ### At a Glance (Verified Benchmarks)
 
